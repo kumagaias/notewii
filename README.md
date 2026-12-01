@@ -65,7 +65,7 @@ This hackathon project reuses the author's Notewii name, icon, visual language a
 
 ## Submission readiness
 
-The repository still needs a public GitHub release with the `relate` topic and a submitted 1–2 minute demo video. The official rules require the repository to stay public through judging and the winner announcement on December 17, 2026. The owner's earlier public-release instruction applies after final content and secret review. The deadline and remaining checks are listed in [`docs/submission-checklist.md`](docs/submission-checklist.md); unresolved product decisions are in [`docs/open-decisions.md`](docs/open-decisions.md).
+The repository is public on GitHub with the `relate` topic. The official rules require it to stay public through judging and the winner announcement on December 17, 2026. A 1–2 minute demo video and the Devpost submission are still outstanding. The deadline and remaining checks are listed in [`docs/submission-checklist.md`](docs/submission-checklist.md); unresolved product decisions are in [`docs/open-decisions.md`](docs/open-decisions.md).
 
 ## License
 

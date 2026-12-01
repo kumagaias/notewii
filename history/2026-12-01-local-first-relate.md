@@ -33,11 +33,11 @@ Retire the Notewii cloud deployment, preserve a candid retrospective in Download
 - `make test`: passed, including the repository pre-commit gate.
 - Isolated headless Chrome passed: graph context visible, note created/edited and restored after reload, sample proposal approved, note changed and task status became `succeeded`. Browser used a disposable copy of the synthetic sample graph.
 - Chrome also confirmed cancelling a new draft does not create a blank note.
-- Gitleaks on the first staged set found no leaks; the final scan must include the Makefile and the updated history/docs before commit.
+- Gitleaks staged scans found no leaks, including the Makefile and final history/docs.
+- Initial code commit `2ca5146` was pushed to `main`. `kumagaias/notewii` is public with the `relate` topic and a clean public clone passed `npm ci` and `make test`.
 
 ## Next steps
 
-1. Review the final staged diff, run Gitleaks, and commit only if clean.
+1. Commit the final public-status documentation update after another Gitleaks scan.
 2. Finalize the Japanese retrospective and copy it to Downloads.
-3. Publish the prepared repository under the user's existing public-release instruction, then verify the public clone.
-4. Present exact Route 53 targets for the user's final yes/no before applying AWS DNS destruction.
+3. Present exact Route 53 targets for the user's final yes/no before applying AWS DNS destruction.
