@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.auth-token
+*.log
+*.tmp
+data/*.rl
+!data/notewii.rl
+data/*.rl-journal
+data/*.rl-wal
+data/*.rl-shm
