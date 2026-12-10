@@ -1,0 +1,191 @@
+import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import { serveStatic } from './static-files.mjs';
+
+const maxBodyBytes = 64 * 1024;
+
+function allowedAppOrigins(port) {
+  return new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
+}
+
+// A rebinding DNS name can make a hostile page same-origin with this port, and same-origin
+// GET requests omit Origin. Only loopback Host values reach the handler.
+function allowedHosts(apiPort, appPort) {
+  return new Set([apiPort, appPort].flatMap((port) => [`127.0.0.1:${port}`, `localhost:${port}`]));
+}
+
+// Routes that change notes or decide proposals are for the person using the app. They require the
+// app's browser Origin so the MCP bridge (and an agent calling the API directly) cannot self-approve.
+function isHumanRoute(method, pathname) {
+  if (method === 'GET' || method === 'OPTIONS') return false;
+  return pathname === '/api/notes' || pathname.startsWith('/api/notes/')
+    || pathname === '/api/tasks' || pathname.startsWith('/api/proposals/') || pathname.startsWith('/api/gaps/');
+}
+
+function sendJson(response, status, body, origin) {
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    ...(origin ? { 'access-control-allow-origin': origin, vary: 'Origin' } : {}),
+  });
+  response.end(JSON.stringify(body));
+}
+
+async function readJson(request) {
+  if (!request.headers['content-type']?.toLowerCase().startsWith('application/json')) {
+    throw Object.assign(new Error('Expected application/json.'), { status: 415 });
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > maxBodyBytes) throw Object.assign(new Error('Request body is too large.'), { status: 413 });
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw Object.assign(new Error('Invalid JSON.'), { status: 400 });
+  }
+}
+
+export async function handleApiRequest(store, request, response, { logger = console, appPort = 5173, apiPort = 4174 } = {}) {
+    const requestId = randomUUID();
+    const origin = request.headers.origin;
+    const method = request.method ?? 'GET';
+    let url;
+    try {
+      url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    } catch {
+      sendJson(response, 400, { error: 'Invalid request URL.' });
+      return;
+    }
+    const { pathname } = url;
+    const refuse = (status, message) => {
+      sendJson(response, status, { error: message });
+      logger.info?.(`${new Date().toISOString()} request=${requestId} route=${pathname} status=${status}`);
+    };
+
+    if (!allowedHosts(apiPort, appPort).has(request.headers.host ?? '')) {
+      refuse(421, 'This local API only answers loopback requests.');
+      return;
+    }
+    if (origin && !allowedAppOrigins(appPort).has(origin)) {
+      refuse(403, 'This local API only accepts the Notewii app origin.');
+      return;
+    }
+    if (!origin && isHumanRoute(method, pathname)) {
+      refuse(403, 'Note edits and approvals are made in the Notewii app.');
+      return;
+    }
+    if (method === 'OPTIONS') {
+      response.writeHead(204, {
+        'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS',
+        'access-control-allow-headers': 'Content-Type',
+        'access-control-max-age': '600',
+        ...(origin ? { 'access-control-allow-origin': origin, vary: 'Origin' } : {}),
+      });
+      response.end();
+      return;
+    }
+
+    const noteRead = pathname.match(/^\/api\/notes\/([^/]+)\/(context|impact|history|path)$/);
+    try {
+      let result;
+      let status = 200;
+      if (method === 'GET' && pathname === '/api/health') {
+        result = { ok: true, localOnly: true };
+      } else if (method === 'GET' && pathname === '/api/snapshot') {
+        result = store.snapshot();
+      } else if (method === 'GET' && pathname === '/api/context') {
+        const query = url.searchParams.get('query') ?? '';
+        result = { items: query.trim() ? store.searchContext(query) : [] };
+      } else if (method === 'GET' && noteRead) {
+        const [, encodedId, view] = noteRead;
+        const noteId = decodeURIComponent(encodedId);
+        if (view === 'context') result = store.getNoteContext(noteId);
+        else if (view === 'impact') result = store.getImpact(noteId);
+        else if (view === 'history') result = store.getHistory(noteId);
+        else result = store.getConnection(noteId, url.searchParams.get('to') ?? '');
+      } else if (method === 'GET' && pathname === '/api/gaps') {
+        result = store.getGaps();
+      } else if (method === 'POST' && pathname === '/api/gaps/tasks') {
+        result = { task: store.createGapTask(await readJson(request)) };
+        status = 201;
+      } else if (method === 'POST' && /^\/api\/notes\/[^/]+\/knowledge$/.test(pathname)) {
+        const noteId = decodeURIComponent(pathname.slice('/api/notes/'.length, -'/knowledge'.length));
+        result = { item: store.addNoteKnowledge({ ...await readJson(request), noteId }) };
+        status = 201;
+      } else if (method === 'POST' && pathname === '/api/notes') {
+        result = { note: store.createNote(await readJson(request)) };
+        status = 201;
+      } else if (method === 'PATCH' && /^\/api\/notes\/[^/]+$/.test(pathname)) {
+        const noteId = decodeURIComponent(pathname.slice('/api/notes/'.length));
+        result = { note: store.updateNote({ ...await readJson(request), noteId }) };
+      } else if (method === 'POST' && pathname === '/api/tasks') {
+        result = { task: store.createTask(await readJson(request)) };
+        status = 201;
+      } else if (method === 'POST' && pathname === '/api/agent/next') {
+        await readJson(request);
+        const task = store.getNextTask();
+        if (task) store.markAgentSeen();
+        result = { task };
+      } else if (method === 'POST' && pathname === '/api/agent/proposals') {
+        result = { proposal: store.createProposal(await readJson(request)) };
+        status = 201;
+      } else if (method === 'POST' && pathname === '/api/agent/results') {
+        result = { result: store.recordTaskResult(await readJson(request)) };
+        status = 201;
+      } else {
+        const approvalMatch = pathname.match(/^\/api\/proposals\/([^/]+)\/(approve|reject)$/);
+        if (!approvalMatch || method !== 'POST') {
+          sendJson(response, 404, { error: 'Route not found.' }, origin);
+          logger.info?.(`${new Date().toISOString()} request=${requestId} route=${pathname} status=404`);
+          return;
+        }
+        const [, proposalId, action] = approvalMatch;
+        const body = await readJson(request);
+        result = { decision: store.decideProposal(decodeURIComponent(proposalId), action === 'approve' ? 'approved' : 'rejected', body.reason ?? '') };
+      }
+      sendJson(response, status, result, origin);
+      logger.info?.(`${new Date().toISOString()} request=${requestId} route=${pathname} status=${status}`);
+    } catch (error) {
+      const status = Number.isInteger(error?.status) ? error.status : error instanceof TypeError || error instanceof URIError ? 400 : 500;
+      const message = status < 500 ? error.message : 'The local request could not be completed.';
+      sendJson(response, status, { error: message, requestId }, origin);
+      const code = typeof error?.code === 'string' ? ` code=${error.code}` : '';
+      logger.error?.(`${new Date().toISOString()} request=${requestId} route=${pathname} status=${status}${code} outcome=failure`);
+    }
+}
+
+/**
+ * Start the loopback server. With `staticIndex`, the built UI and the API share one port
+ * (the CLI); without it, the UI comes from Vite on `appPort` (development).
+ */
+export function createHttpApi(store, { logger = console, port = 4174, appPort = 5173, staticIndex = null } = {}) {
+  const server = createServer((request, response) => {
+    const actualPort = server.address()?.port ?? port;
+    const uiPort = staticIndex ? actualPort : appPort;
+    let pathname;
+    try {
+      pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
+    } catch {
+      response.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      response.end('Invalid request URL.');
+      return;
+    }
+    if (staticIndex && !pathname.startsWith('/api/')) {
+      if (!allowedHosts(actualPort, uiPort).has(request.headers.host ?? '')) {
+        response.writeHead(421, { 'content-type': 'text/plain; charset=utf-8' });
+        response.end('This local app only answers loopback requests.');
+        return;
+      }
+      serveStatic(staticIndex, request, response);
+      return;
+    }
+    void handleApiRequest(store, request, response, { logger, appPort: uiPort, apiPort: actualPort });
+  });
+  server.listen(port, '127.0.0.1');
+  return server;
+}
