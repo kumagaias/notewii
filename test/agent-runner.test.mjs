@@ -45,7 +45,7 @@ test('PATH lookup ignores relative entries so the working directory cannot plant
 test('agent commands are fixed, expose only Notewii MCP tools and never bypass approvals', () => {
   const claude = buildAgentCommand('claude', commandInput);
   assert.equal(claude.command, '/bin/agent');
-  assert.equal(claude.args[claude.args.indexOf('-p') + 1], RUN_PROMPT);
+  assert.ok(claude.args[claude.args.indexOf('-p') + 1].startsWith(RUN_PROMPT));
   assert.equal(claude.args[claude.args.indexOf('--tools') + 1], '');
   assert.equal(claude.args[claude.args.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.ok(claude.args.includes('--strict-mcp-config'));
@@ -58,7 +58,7 @@ test('agent commands are fixed, expose only Notewii MCP tools and never bypass a
   for (const feature of ['plugins', 'apps', 'browser_use', 'computer_use', 'multi_agent']) {
     assert.ok(codex.args.some((arg, index) => arg === feature && codex.args[index - 1] === '--disable'), feature);
   }
-  assert.equal(codex.args.at(-1), RUN_PROMPT);
+  assert.ok(codex.args.at(-1).startsWith(RUN_PROMPT));
   assert.equal(codex.args[codex.args.indexOf('-C') + 1], '/tmp/work');
   for (const args of [claude.args, codex.args]) {
     assert.equal(args.some((arg) => /dangerously|bypass/i.test(arg)), false);

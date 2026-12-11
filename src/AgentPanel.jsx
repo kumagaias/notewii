@@ -16,8 +16,11 @@ export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent,
   const run = runner?.run;
   const enabled = Boolean(runner?.setting && runner.setting !== 'off' && runner.available[runner.setting]);
   const running = run?.state === 'running';
-  const history = [...(tasks ?? [])].reverse().slice(-8);
-  const waiting = (tasks ?? []).filter((task) => task.status === 'queued' || task.status === 'in_progress').length;
+  // Tasks arrive newest first. Finished ones are the conversation; queued or running ones are the queue.
+  const ordered = [...(tasks ?? [])].reverse();
+  const isWaiting = (task) => task.status === 'queued' || task.status === 'in_progress';
+  const history = ordered.filter((task) => !isWaiting(task)).slice(-6);
+  const waiting = ordered.filter(isWaiting);
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [run?.output]);
 
   async function submit(event) {
@@ -35,7 +38,8 @@ export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent,
       <button className="icon-button" type="button" aria-label={t('closePanel')} onClick={onClose}><X size={17} /></button>
     </header>
     <div className="ai-messages" aria-live="polite">
-      {(!run || run.state === 'idle') && <p className="ai-empty">{t('askAbout')}</p>}
+      {(!run || run.state === 'idle') && history.length === 0 && <p className="ai-empty">{t('askAbout')}</p>}
+      {history.map((task) => <div className="ai-user-message" key={task.id}><p>{task.prompt}</p><small>{t(`status_${task.status}`)}</small></div>)}
       {run && run.state !== 'idle' && <article className="ai-answer">
         <div className="ai-answer-label">{agentLabels[run.agent] ?? 'Agent'}<span>{t(`runState_${run.state}`)}</span></div>
         {run.output.trim() ? <div className="ai-answer-text">{run.output.trim()}</div> : <p className="ai-empty">{running ? t('working') : t('noReply')}</p>}
@@ -44,12 +48,12 @@ export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent,
       <div ref={endRef} />
     </div>
     <div className="ai-composer-wrap">
-      {history.length > 0 && <div className="ai-queue">
+      {waiting.length > 0 && <div className="ai-queue">
         <button className="ai-queue-toggle" type="button" aria-expanded={queueOpen} onClick={() => setQueueOpen(!queueOpen)}>
-          {t('queue')} <span>{waiting ? t('waiting', { count: waiting }) : t('recent', { count: history.length })}</span>{queueOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          {t('queue')} <span>{t('waiting', { count: waiting.length })}</span>{queueOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
         {queueOpen && <ul className="ai-queue-list">
-          {history.map((task) => <li key={task.id}><p>{task.prompt}</p><span className={`status-tag status-${task.status.replaceAll('_', '-')}`}>{t(`status_${task.status}`)}</span></li>)}
+          {waiting.map((task) => <li key={task.id}><p>{task.prompt}</p><span className={`status-tag status-${task.status.replaceAll('_', '-')}`}>{t(`status_${task.status}`)}</span></li>)}
         </ul>}
       </div>}
       {runner && !Object.values(runner.available).some(Boolean) && <p className="ai-hint">{t('noAgentInstalled')} <button className="text-button" type="button" onClick={onOpenSettings}>{t('settings')}</button></p>}

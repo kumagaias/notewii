@@ -39,7 +39,7 @@ Requirements: Node.js 20.19+ or 22.12+ on macOS (arm64/x64), Linux (x64/arm64) o
 npx notewii
 ```
 
-Open <http://127.0.0.1:4174>. Your workspace starts empty and is saved in the per-user file described below. Add `--demo` (`npx notewii --demo`) to open a disposable copy of the sample graph instead. Set `NOTEWII_PORT` to use another port. Press Ctrl+C to stop; the graph is checkpointed on exit.
+Your browser opens <http://127.0.0.1:4174> (add `--no-open` to skip that). Run `npx notewii@latest` to make sure npx is not reusing an older cached version. Your workspace starts empty and is saved in the per-user file described below. Add `--demo` (`npx notewii --demo`) to open a disposable copy of the sample graph instead. Set `NOTEWII_PORT` to use another port. Press Ctrl+C to stop; the graph is checkpointed on exit.
 
 **From a clone** (development mode with hot reload; the included `.tool-versions` selects Node 26.13.1 with mise):
 

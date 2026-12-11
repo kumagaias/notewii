@@ -44,3 +44,20 @@ test('auto-apply approves the run\'s proposal and the next queued message runs b
   assert.throws(() => runner.setAutoApply('yes'), TypeError);
   assert.equal(runner.setAutoApply(false).autoApply, false);
 });
+
+test('the browser opens only a loopback app URL, with a fixed program and no shell', async () => {
+  const { openInBrowser } = await import('../server/app.mjs');
+  const calls = [];
+  const spawnImpl = (command, args, options) => { calls.push({ command, args, options }); return { on() {}, unref() {} }; };
+  assert.equal(openInBrowser('http://127.0.0.1:4174/', { platform: 'darwin', spawnImpl }), true);
+  assert.equal(openInBrowser('http://127.0.0.1:4174/', { platform: 'linux', spawnImpl }), true);
+  assert.equal(openInBrowser('https://example.com/', { platform: 'darwin', spawnImpl }), false);
+  assert.equal(openInBrowser('http://127.0.0.1:4174/;rm', { platform: 'darwin', spawnImpl }), false);
+  assert.deepEqual(calls.map((call) => [call.command, call.args[0], call.options.shell]), [['open', 'http://127.0.0.1:4174/', false], ['xdg-open', 'http://127.0.0.1:4174/', false]]);
+});
+
+test('the agent is told whether its change is applied automatically', async () => {
+  const { runPrompt } = await import('../server/agent-runner.mjs');
+  assert.match(runPrompt('task-1', { autoApply: true }), /applies your proposed change/);
+  assert.match(runPrompt('task-1', { autoApply: false }), /waiting for their approval/);
+});

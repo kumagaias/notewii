@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -54,7 +55,23 @@ export function createWorkspaceRunner({ store, settingsPath, logger = console, e
  * A normal start opens the person's own workspace (empty at first). `demo` opens a disposable copy of the
  * fictional sample graph that is removed on exit.
  */
-export function startApp({ projectRoot, env = process.env, logger = console, demo = false }) {
+/** Open a loopback URL in the default browser. Fixed program per platform, no shell; failures are ignored. */
+export function openInBrowser(url, { platform = process.platform, spawnImpl = spawn } = {}) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url)) return false;
+  const [command, args] = platform === 'darwin' ? ['open', [url]]
+    : platform === 'win32' ? ['explorer.exe', [url]]
+      : ['xdg-open', [url]];
+  try {
+    const child = spawnImpl(command, args, { stdio: 'ignore', detached: true, shell: false });
+    child.on?.('error', () => {});
+    child.unref?.();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function startApp({ projectRoot, env = process.env, logger = console, demo = false, openBrowser = false }) {
   const port = readPort(env.NOTEWII_PORT ?? 4174, 'NOTEWII_PORT');
   const staticIndex = buildStaticIndex(join(projectRoot, 'dist'));
   let demoDirectory = null;
@@ -70,7 +87,9 @@ export function startApp({ projectRoot, env = process.env, logger = console, dem
   const runner = createWorkspaceRunner({ store, settingsPath: agentSettingsPath(databasePath), logger, env });
   const server = createHttpApi(store, { port, staticIndex, logger, runner, demo });
   server.on('listening', () => {
-    logger.log(`Notewii Local is running at http://127.0.0.1:${server.address().port}`);
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    logger.log(`Notewii is running at ${url}`);
+    if (openBrowser) openInBrowser(url);
     logger.log(demo ? 'Demo workspace: changes are removed when you press Ctrl+C.' : 'Notes stay in a local Relate file. Press Ctrl+C to stop.');
   });
   server.on('error', (error) => {
