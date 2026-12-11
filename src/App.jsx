@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check, ChevronDown, Clock3, FilePlus2, FileText, History, LoaderCircle, Network,
+  Check, ChevronDown, Clock3, FilePlus2, FileText, History, LoaderCircle,
   PanelLeftClose, PanelLeftOpen, Search, Settings2, ShieldCheck, Sparkles, Table2,
 } from 'lucide-react';
-import { WikiLinks } from './NoteBody.jsx';
+import { BodyEditor, RelatedPages } from './NoteBody.jsx';
 import { ProposalCard } from './ProposalCard.jsx';
 import { AgentPanel } from './AgentPanel.jsx';
-import { RelatePanel } from './RelatePanel.jsx';
+import { SearchDialog } from './SearchDialog.jsx';
 import { DatabaseView, RowProperties } from './DatabaseView.jsx';
 import { AgentSetupModal, SettingsDialog, agentLabels, useAgentRunner } from './AgentRunner.jsx';
 import { LocaleContext, initialLocale, makeT } from './i18n.js';
@@ -62,7 +62,7 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [demoMode, setDemoMode] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
-  const [relateOpen, setRelateOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [setupDismissed, setSetupDismissed] = useState(false);
   const { runner, runnerError, setRunner } = useAgentRunner(api);
@@ -72,7 +72,7 @@ export default function App() {
 
   // ⌘K / Ctrl+K opens the graph search from anywhere.
   useEffect(() => {
-    const onKey = (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setRelateOpen('search'); } };
+    const onKey = (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setSearchOpen(true); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -117,7 +117,7 @@ export default function App() {
   const graphVersion = snapshot ? `${snapshot.graph.counts.nodes}:${snapshot.graph.counts.relationships}:${textHash(notes)}` : '';
   const pending = snapshot?.proposals.filter((proposal) => proposal.status === 'pending') ?? [];
 
-  // Connected context and gaps for the Relate panel.
+  // Pages Relate finds connected to the open page, shown under it.
   const [noteContext, setNoteContext] = useState(null);
   const activeNoteKey = activeNote ? `${activeNote.id}\0${activeNote.title}\0${activeNote.body}` : '';
   useEffect(() => {
@@ -127,16 +127,6 @@ export default function App() {
     return () => { cancelled = true; };
     // activeNoteKey and graphVersion capture every input that changes the neighbourhood.
   }, [activeNoteKey, graphVersion]);
-  const [gaps, setGaps] = useState(null);
-  const [gapsError, setGapsError] = useState('');
-  useEffect(() => {
-    if (!graphVersion) return undefined;
-    let cancelled = false;
-    api('/api/gaps')
-      .then((result) => { if (!cancelled) { setGaps(result); setGapsError(''); } })
-      .catch((requestError) => { if (!cancelled) setGapsError(t('gapsUnavailable', { error: requestError.message })); });
-    return () => { cancelled = true; };
-  }, [graphVersion, t]);
 
   // The open note is always editable and saves itself, like notewii-cloud.
   const [draft, setDraft] = useState({ id: null, title: '', body: '' });
@@ -185,7 +175,7 @@ export default function App() {
     flushDraft();
     setSelection(next);
     setView('page');
-    setRelateOpen(false);
+    setSearchOpen(false);
   }
 
   async function run(action, success) {
@@ -238,14 +228,6 @@ export default function App() {
     return Boolean(started);
   }
 
-  const [gapPending, setGapPending] = useState(false);
-  async function askAgentForGap(gap, targetId) {
-    if (gapPending) return;
-    setGapPending(true);
-    await run(() => api('/api/gaps/tasks', { method: 'POST', body: { gap, targetId } }), t('toastGapQueued'));
-    setGapPending(false);
-  }
-
   async function decide(proposal, decision) {
     await run(() => api(`/api/proposals/${encodeURIComponent(proposal.id)}/${decision}`, {
       method: 'POST', body: decision === 'reject' ? { reason: t('rejectedReason') } : {},
@@ -276,7 +258,7 @@ export default function App() {
         </div>
         {!collapsed && <>
           <nav className="sidebar-nav" aria-label={t('personal')}>
-            <button className="nav-item" type="button" aria-haspopup="dialog" onClick={() => setRelateOpen('search')}><Search size={16} /><span>{t('search')}</span><kbd className="nav-kbd">⌘K</kbd></button>
+            <button className="nav-item" type="button" aria-haspopup="dialog" onClick={() => setSearchOpen(true)}><Search size={16} /><span>{t('search')}</span><kbd className="nav-kbd">⌘K</kbd></button>
             <button className={view === 'review' ? 'nav-item nav-item-active' : 'nav-item'} type="button" onClick={() => { flushDraft(); setView('review'); }}><ShieldCheck size={16} /><span>{t('approvals')}</span>{pending.length > 0 && <span className="count-pill">{pending.length}</span>}</button>
             <button className={view === 'activity' ? 'nav-item nav-item-active' : 'nav-item'} type="button" onClick={() => { flushDraft(); setView('activity'); }}><History size={16} /><span>{t('activity')}</span></button>
           </nav>
@@ -304,7 +286,6 @@ export default function App() {
           <div className="topbar-breadcrumb"><span>{t('personal')}</span><span>/</span>{current?.kind === 'note' && current.database && view === 'page' && <><span>{current.database.title}</span><span>/</span></>}<span>{crumb}</span></div>
           <div className="topbar-actions">
             <span className="save-indicator">{saveState === 'saving' ? <><LoaderCircle className="spin" size={14} /> {t('saving')}</> : <><Check size={14} /> {demoMode ? t('demo') : t('saved')}</>}</span>
-            {view === 'page' && activeNote && <button className="button button-relate" type="button" aria-haspopup="dialog" aria-expanded={Boolean(relateOpen)} onClick={() => setRelateOpen('related')}><Network size={16} /><span>{t('findRelated')}</span></button>}
             <button className={`button button-ai ${panelOpen ? 'button-ai-active' : ''}`} type="button" aria-pressed={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><Sparkles size={15} />{panelOpen ? t('closeAgent') : t('openAgent')}</button>
           </div>
         </header>
@@ -324,8 +305,9 @@ export default function App() {
                   : activeNote && draft.id === activeNote.id ? <section className="note-editor">
                     <input className="page-title-input" aria-label={t('noteTitle')} value={draft.title} maxLength={160} placeholder={t('untitled')} onChange={(event) => editDraft({ title: event.target.value })} />
                     {current.database && <RowProperties database={current.database} note={activeNote} notes={notes} onUpdateRow={databaseApi(current.database).onUpdateRow} />}
-                    <textarea className="page-body-input" aria-label={t('noteBody')} value={draft.body} maxLength={12000} placeholder={t('bodyPlaceholder')} onChange={(event) => editDraft({ body: event.target.value })} />
-                    <WikiLinks body={draft.body} notes={notes} onOpenNote={(id) => open({ kind: 'note', id })} label={t('linkedNotes')} />
+                    <BodyEditor key={activeNote.id} body={draft.body} notes={notes} label={t('noteBody')} placeholder={t('bodyPlaceholder')} editHint={t('clickToEdit')}
+                      onChange={(body) => editDraft({ body })} onOpenNote={(id) => open({ kind: 'note', id })} />
+                    <RelatedPages context={noteContext?.note.id === activeNote.id ? noteContext : null} notes={notes} onOpenNote={(id) => open({ kind: 'note', id })} />
                   </section>
                     : <section className="note-editor empty-page"><h1>{t('welcome')}</h1><p className="muted-copy">{t('emptyWorkspace')}</p>
                       <div className="empty-actions"><button className="primary-button" type="button" onClick={() => void createNote()}><FilePlus2 size={15} /> {t('newNote')}</button><button className="secondary-button" type="button" onClick={() => void createDatabase()}><Table2 size={15} /> {t('newDatabase')}</button></div></section>}
@@ -333,8 +315,7 @@ export default function App() {
       </main>
 
       {panelOpen && <div className="panel-slot" inert={modalOpen}><AgentPanel runner={runner} tasks={snapshot?.tasks} note={activeNote} onSend={sendMessage} onStop={() => void run(() => api('/api/runner/stop', { method: 'POST', body: {} }).then(setRunner))} onChooseAgent={(agent) => void chooseAgent(agent)} onOpenSettings={() => setSettingsOpen(true)} onClose={() => setPanelOpen(false)} /></div>}
-      {relateOpen && <RelatePanel key={relateOpen} initialView={activeNote ? relateOpen : 'search'} api={api} note={activeNote} notes={notes} noteContext={noteContext} gaps={gaps} gapsError={gapsError} gapPending={gapPending} version={graphVersion}
-        onAskAgent={(gap, targetId) => void askAgentForGap(gap, targetId)} onOpenNote={(id) => open({ kind: 'note', id })} onAdded={() => void refresh()} onClose={() => setRelateOpen(false)} />}
+      {searchOpen && <SearchDialog api={api} notes={notes} version={graphVersion} onOpenNote={(id) => open({ kind: 'note', id })} onClose={() => setSearchOpen(false)} />}
       {settingsOpen && <SettingsDialog runner={runner} runnerError={runnerError} onChoose={(agent) => void chooseAgent(agent)} onAutoApply={(autoApply) => void run(() => api('/api/runner/settings', { method: 'POST', body: { autoApply } }).then(setRunner))} onLocale={setLocale} onCopyHandoff={() => void copyHandoff()} onClose={() => setSettingsOpen(false)} />}
       {showSetup && !settingsOpen && <AgentSetupModal runner={runner} onChoose={(agent) => void chooseAgent(agent)} onDismiss={dismissSetup} />}
       {toast && <div className="toast" role="status">{toast}</div>}

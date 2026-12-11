@@ -101,3 +101,13 @@ test('get_next_task can claim a specific queued task instead of the oldest', (t)
   assert.equal(store.getNextTask({ taskId: newer.id }), null);
   assert.equal(store.getNextTask().id, older.id);
 });
+
+test('connected pages say what they connect through', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'notewii-via-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const store = openGraphStore({ databasePath: join(directory, 'workspace.rl') });
+  const page = store.getNoteContext('note-review-trail').items.find((item) => item.id === 'note-capture');
+  assert.deepEqual([page.viaTitles, page.viaTypes], [['Keep capture on this device'], ['Decision']]);
+  const found = store.searchContext('offline').find((item) => item.id === 'note-review-trail');
+  assert.deepEqual(found.viaTitles, ['Keep capture on this device']);
+});

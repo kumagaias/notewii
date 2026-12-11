@@ -34,7 +34,7 @@ export function noteContext(run, noteId, { depth = CONTEXT_DEPTH, limit = CONTEX
   const cypher = `MATCH path = (source:Note {id: $noteId})-[*1..${depth}]-(context)
     WHERE ${HUB_FREE_PATH} AND context.id <> $noteId
     RETURN context.id AS id, labels(context)[0] AS type, ${NODE_TITLE} AS title, ${NODE_DETAIL} AS detail,
-      [r IN relationships(path) | type(r)] AS relationPath, [n IN nodes(path) | n.id] AS nodePath,
+      [r IN relationships(path) | type(r)] AS relationPath, [n IN nodes(path) | n.id] AS nodePath, [n IN nodes(path)[1..-1] | coalesce(n.title, n.name, n.summary, n.quote, n.result)] AS viaTitles, [n IN nodes(path)[1..-1] | labels(n)[0]] AS viaTypes,
       length(path) AS depth
     LIMIT 2000`;
   // Sorting in JS lets Relate stop at LIMIT instead of materialising every path first.
@@ -54,7 +54,7 @@ export function searchContext(run, query, limit) {
     WHERE ${HUB_FREE_PATH}
     RETURN source.id AS sourceId, source.title AS sourceTitle, context.id AS id,
       ${NODE_TITLE} AS title, labels(context)[0] AS type,
-      [r IN relationships(path) | type(r)] AS relationPath, length(path) AS depth
+      [r IN relationships(path) | type(r)] AS relationPath, [n IN nodes(path)[1..-1] | coalesce(n.title, n.name, n.summary, n.quote, n.result)] AS viaTitles, [n IN nodes(path)[1..-1] | labels(n)[0]] AS viaTypes, length(path) AS depth
     ORDER BY depth, title`, { query });
   const seen = new Set();
   const unique = [];

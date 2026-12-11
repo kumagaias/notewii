@@ -22,7 +22,8 @@ In a document store these become application-side joins. In SQL they become recu
 
 | Feature | Graph work in Relate |
 | --- | --- |
-| **Find related notes** on every note | A variable-length Cypher path (`-[*1..3]-`) returns the note's neighbourhood with the relationship path to each item, drawn as a radial graph. |
+| **Connected pages** under every page | A variable-length Cypher path (`-[*1..3]-`) returns the page's neighbourhood. Pages in it are listed under the page with what they connect through (for example, the decision both follow). |
+| **Search** (⌘K) | Pages containing the words show as you type. Relate then adds pages connected to those matches through links, relations, decisions or evidence, even when they do not contain the words. |
 | Bounded agent context | Traversals never pass through the `Workspace` or `Agent` hub nodes (`NONE(n IN nodes(path) WHERE n:Workspace OR n:Agent)`), so an agent gets a note's connected context, not every note in the workspace. |
 | `[[Note title]]` links | Saving a note replaces its `LINKS_TO` relationships in the same transaction. Links and backlinks extend the context immediately. |
 | Verified citations | An agent's proposal can cite up to eight decisions, evidence, checks or notes. Relate rejects any citation that is not connected to the target note. |
@@ -120,12 +121,12 @@ The HTTP API binds to loopback and answers only loopback `Host` values, which bl
 
 Run `npm run dev -- --demo` (or `npx notewii --demo`) so the sample graph is loaded. The interface is in English or Japanese; switch in **Settings** at the bottom left.
 
-1. Open **A review trail people can trust** and choose **Find related notes**. The drawer draws the note's Relate neighbourhood: the decision it follows, the evidence and restart check behind it, and the pending proposal. **Show the Relate query** reveals the Cypher. Choose another note under **How is this connected to…** to see the shortest chain between them.
-2. In the same drawer, **Gaps** lists decisions and notes with nothing recorded behind them. Ask the agent about one, or use **Add evidence**; the gap closes immediately.
+1. Open **A review trail people can trust**. Under the page, **Connected pages** shows *Field notes: offline capture*, connected through the decision both follow.
+2. Press ⌘K and type `offline`. The matching page appears as you type, and under **Connected pages** Relate adds *A review trail people can trust*, which does not contain the word but follows the same decision.
 3. Open **Needs your approval**. The sample proposal cites the decision and check and lists the related notes an approval may affect. Approve or reject it.
-4. Create a page with the page icon next to **Pages** and write `[[A review trail people can trust]]`. It saves as you type; the link becomes a `LINKS_TO` relationship and appears in the target's related notes.
-5. Create a database with the table icon. Add rows, set a status, and link a row to a note in **Related notes**: that is a `RELATES_TO` edge, so the row and the note now show up in each other's related notes.
-6. Choose Codex or Claude Code in the agent panel and send a message about the open note. The agent runs on this device and leaves a proposal for approval.
+4. Create a page with the page icon next to **Pages** and write `[[A review trail people can trust]]`. Pages are Markdown: click the text to edit, click away to see it formatted. The link becomes a `LINKS_TO` relationship and the page appears under the target's connected pages.
+5. Create a database with the table icon. Add rows, set a status, and link a row to a note in **Related notes**: that is a `RELATES_TO` edge, so the row and the note now show up in each other's connected pages.
+6. Choose Codex or Claude Code in the agent panel and send a message about the open note. The agent runs on this device with the page's connected context; its change is applied automatically (turn that off in Settings to approve each one).
 
 ## Reuse and AI disclosure
 

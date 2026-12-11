@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, ChevronUp, Sparkles, Square, X } from 'lucide-react';
 import { agentLabels } from './AgentRunner.jsx';
+import { Markdown } from './Markdown.jsx';
 import { useT } from './i18n.js';
 
 /**
@@ -42,7 +43,7 @@ export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent,
       {history.map((task) => <div className="ai-user-message" key={task.id}><p>{task.prompt}</p><small>{t(`status_${task.status}`)}</small></div>)}
       {run && run.state !== 'idle' && <article className="ai-answer">
         <div className="ai-answer-label">{agentLabels[run.agent] ?? 'Agent'}<span>{t(`runState_${run.state}`)}</span></div>
-        {run.output.trim() ? <div className="ai-answer-text">{run.output.trim()}</div> : <p className="ai-empty">{running ? t('working') : t('noReply')}</p>}
+        {run.output.trim() ? <Markdown className="ai-answer-text markdown" text={run.output.trim()} /> : <p className="ai-empty">{running ? t('working') : t('noReply')}</p>}
         {run.log?.trim() && <details className="ai-log"><summary>{t('details')}</summary><pre>{run.log.trim().split('\n').slice(-40).join('\n')}</pre></details>}
       </article>}
       <div ref={endRef} />
