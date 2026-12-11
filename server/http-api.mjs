@@ -171,8 +171,8 @@ export async function handleApiRequest(store, request, response, { logger = cons
         const body = await readJson(request);
         result = { decision: store.decideProposal(decodeURIComponent(proposalId), action === 'approve' ? 'approved' : 'rejected', body.reason ?? '') };
       }
+      // Successful requests are not logged; the UI polls every few seconds. Refusals and failures are.
       sendJson(response, status, result, origin);
-      logger.info?.(`${new Date().toISOString()} request=${requestId} route=${pathname} status=${status}`);
     } catch (error) {
       const status = Number.isInteger(error?.status) ? error.status : error instanceof TypeError || error instanceof URIError ? 400 : 500;
       const message = status < 500 ? error.message : 'The local request could not be completed.';
