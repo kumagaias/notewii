@@ -114,6 +114,10 @@ export function createDatabaseProposals({ run, inTransaction, now, agentId, data
 
   /** Apply a pending database proposal. Everything is validated again first, so nothing applies halfway on bad input. */
   function approve(proposalId) {
+    return inTransaction(() => applyApproved(proposalId));
+  }
+
+  function applyApproved(proposalId) {
     const proposal = run(`MATCH (task:Task)-[:HAS_PROPOSAL]->(p:Proposal {id: $id, kind: 'database'})
       RETURN p.status AS status, p.changes AS changes`, { id: proposalId })[0];
     if (!proposal || proposal.status !== 'pending') throw new Error('This proposal is no longer awaiting review.');

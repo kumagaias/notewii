@@ -69,7 +69,7 @@ export default function App() {
   const { runner, runnerError, setRunner } = useAgentRunner(api);
   const dismissSetup = useCallback(() => setSetupDismissed(true), []);
   const showSetup = Boolean(runner && runner.setting === null && !setupDismissed);
-  const modalOpen = showSetup || settingsOpen;
+  const modalOpen = showSetup || settingsOpen || searchOpen;
 
   // ⌘K / Ctrl+K opens the graph search from anywhere.
   useEffect(() => {

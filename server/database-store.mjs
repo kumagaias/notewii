@@ -9,6 +9,7 @@ export const PROPERTY_KINDS = ['text', 'select', 'date', 'checkbox', 'relation']
 const MAX_PROPERTIES = 20;
 const MAX_OPTIONS = 30;
 const MAX_RELATIONS = 20;
+const RESERVED_IDS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function text(value, field, max, { required = true } = {}) {
   if (typeof value !== 'string') throw new TypeError(`${field} must be text`);
@@ -28,7 +29,8 @@ export function validateProperties(properties) {
   return properties.map((property, index) => {
     if (!property || typeof property !== 'object') throw new TypeError(`properties[${index}] must be an object`);
     const id = text(property.id, 'property id', 40);
-    if (!/^[A-Za-z0-9_-]+$/.test(id) || ids.has(id)) throw new TypeError(`property id ${JSON.stringify(id)} is invalid or repeated`);
+    // Ids become object keys in row values, so names that reach Object.prototype are refused.
+    if (!/^[A-Za-z0-9_-]+$/.test(id) || ids.has(id) || RESERVED_IDS.has(id)) throw new TypeError(`property id ${JSON.stringify(id)} is invalid or repeated`);
     ids.add(id);
     if (!PROPERTY_KINDS.includes(property.kind)) throw new TypeError(`property kind must be one of ${PROPERTY_KINDS.join(', ')}`);
     const clean = { id, name: text(property.name, 'property name', 60), kind: property.kind };

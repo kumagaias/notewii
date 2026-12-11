@@ -1,3 +1,19 @@
+# Review — changes since 0.1.4 (December 12, 2026)
+
+Scope: Markdown pages, the search dialog, connected pages, database chat and `propose_database_change`, the page tree.
+
+Findings and fixes:
+- **Prototype keys in row values (fixed).** Column ids become object keys in row values. `__proto__`, `constructor` and `prototype` matched the id pattern; they are now refused.
+- **Database proposals applied partly (fixed).** Applying one runs several steps (create, columns, rows, values). Transactions are now re-entrant and the whole approval is one transaction. A proposal that no longer fits the database (for example, a column removed after it was proposed) fails validation and nothing is applied.
+- **Background focus behind search (fixed).** The page behind the search dialog is now inert, like the other dialogs.
+- **Formatted page as a button (fixed).** The formatted page contains links and buttons, so it no longer has `role="button"`.
+
+Checked, no change needed:
+- Markdown is rendered as React elements; raw HTML is shown as text. Links are only `http:` or `https:`, open in a new tab with `noopener noreferrer`. The inline patterns are linear (no nested quantifiers).
+- `POST /api/pages/move` is a human route (app Origin required). A page cannot be nested in itself, in a sub-page or under a database; index is bounded.
+- `propose_database_change` is additive (no deletes), bounded (20 columns, 100 rows added or updated) and validated at proposal time and again inside the approval transaction. With auto-apply on, a prompt planted in a page could make the agent add rows or columns to an existing database; the change is recorded and can be seen in Agent activity.
+- `npm audit --omit=dev`: 0 vulnerabilities. Gitleaks over the working tree and history: no leaks.
+
 # Review addendum — agent database changes (December 12, 2026)
 
 - New MCP tool `propose_database_change` (agent route `POST /api/agent/database-proposals`). It only stores a pending `(:Proposal {kind: 'database'})`; like note proposals, the app applies it on approval or by auto-apply.

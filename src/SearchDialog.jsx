@@ -80,7 +80,7 @@ export function SearchDialog({ api, notes, version, onOpenNote, onClose }) {
         <kbd>ESC</kbd><button type="button" className="icon-button" onClick={onClose} aria-label={t('close')}><X size={16} /></button>
       </div>
       <div className="search-results" role="listbox" aria-label={t('search')}>
-        {!query.trim() && rows.length > 0 && <p className="search-section-label">{t('recentPages')}</p>}
+        {!query.trim() && rows.length > 0 && <p className="search-section-label">{t('allPages')}</p>}
         {query.trim() && rows.length === 0 && <div className="search-empty">{t('noMatch')}</div>}
         {rows.map((row, index) => <div key={`${row.via}-${row.note.id}`}>
           {index === firstRelated && <p className="search-section-label">{t('connectedPages')}</p>}

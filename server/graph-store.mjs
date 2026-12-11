@@ -122,13 +122,20 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     run(`CREATE INDEX ${label.toLowerCase()}_id IF NOT EXISTS FOR (n:${label}) ON (n.id)`);
   }
 
+  // Re-entrant: work that is already inside a transaction joins it, so a multi-step change
+  // (such as applying a database proposal) commits or rolls back as one.
+  let transactionDepth = 0;
   function inTransaction(work) {
+    if (transactionDepth > 0) return work();
     connection.begin();
+    transactionDepth += 1;
     try {
       const value = work();
+      transactionDepth -= 1;
       connection.commit();
       return value;
     } catch (error) {
+      transactionDepth = 0;
       try { connection.rollback(); } catch { /* The transaction may already be closed. */ }
       throw error;
     }

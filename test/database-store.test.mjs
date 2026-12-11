@@ -92,3 +92,27 @@ test('pages and databases can be reordered and nested, never inside themselves',
   store.movePage({ id: b.id, parentId: null, index: 5 });
   assert.equal(place().B[0], null);
 });
+
+test('property ids that reach Object.prototype are refused', async () => {
+  const { validateProperties } = await import('../server/database-store.mjs');
+  for (const id of ['__proto__', 'constructor', 'prototype']) {
+    assert.throws(() => validateProperties([{ id, name: 'x', kind: 'text' }]), /invalid or repeated/);
+  }
+});
+
+test('a database proposal that no longer fits is not applied, not even partly', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'notewii-dbstale-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const store = openGraphStore({ databasePath: join(directory, 'workspace.rl'), seed: false });
+  const database = store.createDatabase({ title: 'Table' });
+  store.updateDatabase({ databaseId: database.id, properties: [{ id: 'year', name: 'Year', kind: 'text' }] });
+  const task = store.createTask({ title: 'Fill', prompt: 'Add rows', databaseId: database.id });
+  store.getNextTask({ taskId: task.id });
+  const proposal = store.proposeDatabaseChange({ taskId: task.id, title: 'Rows', rationale: 'Asked.', databaseId: database.id,
+    addRows: [{ title: 'One', values: { year: '2020' } }, { title: 'Two', values: { year: '2021' } }] });
+  // The person removes the column before the proposal is applied.
+  store.updateDatabase({ databaseId: database.id, properties: [] });
+  assert.throws(() => store.decideProposal(proposal.id, 'approved'), /unknown property/);
+  assert.equal(store.listDatabases()[0].rowIds.length, 0);
+  assert.equal(store.snapshot().proposals.find((item) => item.id === proposal.id).status, 'pending');
+});

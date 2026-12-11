@@ -6,7 +6,7 @@ import { useT } from './i18n.js';
 /** How a page connects, in words: the decision, evidence or page in between, or the direct link. */
 export function connectionText(item, t) {
   const titles = item.viaTitles ?? [];
-  if (!titles.length) return t('directLink', { relation: t(`rel_${item.relationPath[0]}`) });
+  if (!titles.length) return item.relationPath?.length ? t('directLink', { relation: t(`rel_${item.relationPath[0]}`) }) : '';
   return t('throughNode', { type: t(`type_${item.viaTypes[0]}`), title: titles.join(' › ') });
 }
 
@@ -38,7 +38,8 @@ export function BodyEditor({ body, notes, onChange, onOpenNote, label, placehold
     return <textarea className="page-body-input" aria-label={label} value={body} maxLength={12000} placeholder={placeholder} autoFocus={editing}
       onChange={(event) => onChange(event.target.value)} onBlur={() => setEditing(false)} onFocus={() => setEditing(true)} />;
   }
-  return <div className="page-body-view" role="button" tabIndex={0} aria-label={editHint} title={editHint}
+  // Not role="button": the formatted page holds its own links and buttons.
+  return <div className="page-body-view" tabIndex={0} aria-description={editHint} title={editHint}
     onClick={(event) => { if (!event.target.closest('a, button')) setEditing(true); }}
     onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) { event.preventDefault(); setEditing(true); } }}>
     <Markdown text={body} notes={notes} onOpenNote={onOpenNote} />
