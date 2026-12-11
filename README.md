@@ -33,13 +33,13 @@ In a document store these become application-side joins. In SQL they become recu
 
 Requirements: Node.js 20.19+ or 22.12+ on macOS (arm64/x64), Linux (x64/arm64) or Windows x64. Relate ships native libraries for these platforms.
 
-**One command** (builds once, then serves the app and API on one loopback port):
+**One command** (serves the app and API on one loopback port):
 
 ```sh
-npx github:kumagaias/notewii
+npx notewii
 ```
 
-Open <http://127.0.0.1:4174>. Your workspace starts empty and is saved in the per-user file described below. Add `--demo` (`npx github:kumagaias/notewii --demo`) to open a disposable copy of the sample graph instead. Set `NOTEWII_PORT` to use another port. Press Ctrl+C to stop; the graph is checkpointed on exit.
+Open <http://127.0.0.1:4174>. Your workspace starts empty and is saved in the per-user file described below. Add `--demo` (`npx notewii --demo`) to open a disposable copy of the sample graph instead. Set `NOTEWII_PORT` to use another port. Press Ctrl+C to stop; the graph is checkpointed on exit.
 
 **From a clone** (development mode with hot reload; the included `.tool-versions` selects Node 26.13.1 with mise):
 
@@ -82,8 +82,8 @@ The in-app runner above needs no agent configuration: it passes Notewii's MCP br
 - **From an installed package:** register the bridge in your Codex user configuration once:
 
 ```sh
-npm install -g github:kumagaias/notewii
-notewii-local setup-codex   # same as: codex mcp add notewii-local -- notewii-local mcp
+npm install -g notewii
+notewii setup-codex   # same as: codex mcp add notewii-local -- notewii mcp
 ```
 
 Restart or refresh Codex, add a task to the local queue in the app, then paste the prompt from **Copy handoff prompt**. The tools are:
@@ -118,7 +118,7 @@ The HTTP API binds to loopback and answers only loopback `Host` values, which bl
 
 ## Demo
 
-Run `npm run dev -- --demo` (or `npx github:kumagaias/notewii --demo`) so the sample graph is loaded. The interface is in English or Japanese; switch in **Settings** at the bottom left.
+Run `npm run dev -- --demo` (or `npx notewii --demo`) so the sample graph is loaded. The interface is in English or Japanese; switch in **Settings** at the bottom left.
 
 1. Open **A review trail people can trust** and choose **Find related notes**. The drawer draws the note's Relate neighbourhood: the decision it follows, the evidence and restart check behind it, and the pending proposal. **Show the Relate query** reveals the Cypher. Choose another note under **How is this connected to…** to see the shortest chain between them.
 2. In the same drawer, **Gaps** lists decisions and notes with nothing recorded behind them. Ask the agent about one, or use **Add evidence**; the gap closes immediately.

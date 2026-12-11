@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// notewii-local [--demo]   start the app (UI + API) on http://127.0.0.1:4174; --demo uses a disposable sample
-// notewii-local mcp        run the MCP bridge on stdio (the app must be running)
-// notewii-local setup-codex register the bridge in Codex's user configuration
+// notewii [--demo]   start the app (UI + API) on http://127.0.0.1:4174; --demo uses a disposable sample
+// notewii mcp        run the MCP bridge on stdio (the app must be running)
+// notewii setup-codex register the bridge in Codex's user configuration
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -29,6 +29,6 @@ if (command === 'mcp') {
     process.exitCode = result.status ?? 1;
   }
 } else {
-  console.log('Usage: notewii-local [start|mcp|setup-codex] [--demo]\n  start        Open the local app on http://127.0.0.1:4174 (set NOTEWII_PORT to change; --demo opens a disposable sample)\n  mcp          Run the MCP bridge for a coding agent (start the app first)\n  setup-codex  Register the MCP bridge in Codex once');
+  console.log('Usage: notewii [start|mcp|setup-codex] [--demo]\n  start        Open the local app on http://127.0.0.1:4174 (set NOTEWII_PORT to change; --demo opens a disposable sample)\n  mcp          Run the MCP bridge for a coding agent (start the app first)\n  setup-codex  Register the MCP bridge in Codex once');
   process.exitCode = command === '--help' || command === '-h' ? 0 : 1;
 }

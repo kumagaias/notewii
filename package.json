@@ -1,5 +1,5 @@
 {
-  "name": "notewii-local",
+  "name": "notewii",
   "version": "0.1.0",
   "description": "A local notebook where coding agents propose cited changes from a Relate graph, and a person approves them.",
   "license": "Apache-2.0",
@@ -19,6 +19,7 @@
     "node": ">=20.19"
   },
   "bin": {
+    "notewii": "bin/notewii-local.mjs",
     "notewii-local": "bin/notewii-local.mjs"
   },
   "files": [

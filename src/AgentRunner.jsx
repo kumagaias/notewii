@@ -3,7 +3,7 @@ import { Sparkles, X } from 'lucide-react';
 import { useLocale, useT } from './i18n.js';
 
 export const agentLabels = { codex: 'Codex', claude: 'Claude Code' };
-const mcpCommand = 'codex mcp add notewii-local -- npx -y github:kumagaias/notewii mcp';
+const mcpCommand = 'codex mcp add notewii-local -- npx -y notewii mcp';
 
 /** Polls the local agent runner. Faster while an agent is working so its output stays fresh. */
 export function useAgentRunner(api) {
