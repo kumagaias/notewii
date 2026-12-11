@@ -7,6 +7,7 @@ import { BodyEditor, RelatedPages } from './NoteBody.jsx';
 import { ProposalCard } from './ProposalCard.jsx';
 import { AgentPanel } from './AgentPanel.jsx';
 import { SearchDialog } from './SearchDialog.jsx';
+import { PageTree } from './PageTree.jsx';
 import { DatabaseView, RowProperties } from './DatabaseView.jsx';
 import { AgentSetupModal, SettingsDialog, agentLabels, useAgentRunner } from './AgentRunner.jsx';
 import { LocaleContext, initialLocale, makeT } from './i18n.js';
@@ -191,10 +192,17 @@ export default function App() {
     }
   }
 
-  async function createNote() {
-    const result = await run(() => api('/api/notes', { method: 'POST', body: { title: t('untitledNote'), body: '' } }));
+  async function createNote(parentId = null) {
+    const result = await run(async () => {
+      const created = await api('/api/notes', { method: 'POST', body: { title: t('untitledNote'), body: '' } });
+      if (parentId) await api('/api/pages/move', { method: 'POST', body: { id: created.note.id, parentId, index: 10000 } });
+      return created;
+    });
     if (result) open({ kind: 'note', id: result.note.id });
   }
+
+  // Drag and drop in the sidebar: place a page or database at `index` under `parentId` (null is the top level).
+  const movePage = (id, parentId, index) => run(() => api('/api/pages/move', { method: 'POST', body: { id, parentId, index } }));
 
   async function createDatabase() {
     const result = await run(() => api('/api/databases', { method: 'POST', body: { title: t('untitledDatabase'), locale } }));
@@ -269,13 +277,11 @@ export default function App() {
           </nav>
           <div className="sidebar-section-head"><span>{t('pages')}</span><div>
             <button className="icon-button" type="button" aria-label={t('newDatabase')} title={t('newDatabase')} onClick={() => void createDatabase()}><Table2 size={15} /></button>
-            <button className="icon-button" type="button" aria-label={t('newNote')} title={t('newNote')} onClick={() => void createNote()}><FilePlus2 size={15} /></button>
+            <button className="icon-button" type="button" aria-label={t('newNote')} title={t('newNote')} onClick={() => void createNote(null)}><FilePlus2 size={15} /></button>
           </div></div>
           <div className="page-tree">
-            {pages.map((note) => <button key={note.id} type="button" className={`page-row ${view === 'page' && activeNote?.id === note.id ? 'page-row-active' : ''}`} onClick={() => open({ kind: 'note', id: note.id })}>
-              <FileText size={15} /><span className="page-name">{note.title || t('untitled')}</span>
-            </button>)}
-            {databases.map((database) => <DatabaseTree key={database.id} database={database} notes={notes} view={view} current={current} onOpen={open} t={t} />)}
+            <PageTree pages={pages} databases={databases} notes={notes} onOpen={open} onMove={(id, parentId, index) => void movePage(id, parentId, index)} onAddChild={(id) => void createNote(id)}
+              isActive={(item) => view === 'page' && (item.kind === 'database' ? current?.kind === 'database' && current.database.id === item.id : current?.kind !== 'database' && activeNote?.id === item.id)} />
             {snapshot && pages.length === 0 && databases.length === 0 && <p className="muted-empty">{t('emptyWorkspace')}</p>}
           </div>
           <div className="sidebar-bottom">
@@ -326,21 +332,6 @@ export default function App() {
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   </LocaleContext.Provider>;
-}
-
-function DatabaseTree({ database, notes, view, current, onOpen, t }) {
-  const [expanded, setExpanded] = useState(false);
-  const rows = database.rowIds.map((id) => notes.find((note) => note.id === id)).filter(Boolean);
-  const active = view === 'page' && current?.kind === 'database' && current.database.id === database.id;
-  return <div className="tree-branch">
-    <div className={`page-row ${active ? 'page-row-active' : ''}`}>
-      <button className="tree-toggle icon-button" type="button" aria-label={expanded ? t('collapse') : t('expand')} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><ChevronDown size={13} className={expanded ? '' : 'rotated'} /></button>
-      <button className="page-select" type="button" onClick={() => onOpen({ kind: 'database', id: database.id })}><Table2 size={15} /><span className="page-name">{database.title || t('untitled')}</span></button>
-    </div>
-    {expanded && rows.map((row) => <button key={row.id} type="button" className={`page-row page-row-child ${view === 'page' && current?.kind === 'note' && current.note.id === row.id ? 'page-row-active' : ''}`} onClick={() => onOpen({ kind: 'note', id: row.id })}>
-      <FileText size={14} /><span className="page-name">{row.title || t('untitled')}</span>
-    </button>)}
-  </div>;
 }
 
 const HANDOFF_PROMPT = 'Use the Notewii Local MCP tools. Get the next queued task; it includes the note\'s connected Relate context. Use get_note_context if you need more. Propose a note update that cites the ids of the decisions, evidence or checks that support it (citedNodeIds), explain the rationale, and record the outcome. Do not edit the note directly; leave the final change pending for human approval in Notewii.';

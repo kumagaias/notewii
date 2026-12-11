@@ -4,6 +4,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { Database } from '@relate/relate';
 import { addKnowledge, connectionPath, graphGaps, noteHistory, noteImpact } from './graph-insights.mjs';
 import { createDatabaseProposals } from './database-proposals.mjs';
+import { createPageTree } from './page-tree.mjs';
 import { createDatabaseStore, parseRowValues } from './database-store.mjs';
 import { noteContext, proposalCitations, searchContext as searchGraphContext, syncWikiLinks, validateCitations } from './graph-context.mjs';
 
@@ -152,10 +153,13 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     const relationships = run('MATCH (a)-[r]->(b) RETURN a.id AS sourceId, b.id AS targetId, type(r) AS type');
     const counts = rowOrNull(run('MATCH (n) WITH count(n) AS nodes MATCH ()-[r]->() RETURN nodes, count(r) AS relationships')) ?? { nodes: 0, relationships: 0 };
     const agent = rowOrNull(run('MATCH (a:Agent {id: $id}) RETURN a.lastSeenAt AS lastSeenAt', { id: AGENT_ID }));
+    // Sidebar order and nesting; pages without a position come last.
+    const tree = pageTree.layout();
+    const placed = (item) => ({ ...item, parentId: tree.get(item.id)?.parentId ?? null, position: tree.get(item.id)?.position ?? null });
     return {
       workspace,
-      notes,
-      databases: databases.listDatabases(),
+      notes: notes.map(placed),
+      databases: databases.listDatabases().map(placed),
       tasks,
       proposals,
       pendingCount: proposals.filter((proposal) => proposal.status === 'pending').length,
@@ -166,6 +170,7 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
   }
 
   const databases = createDatabaseStore({ run, inTransaction, now, workspaceId: WORKSPACE_ID });
+  const pageTree = createPageTree({ run, inTransaction });
   const databaseProposals = createDatabaseProposals({ run, inTransaction, now, agentId: AGENT_ID, databases });
 
   function createNote({ title, body = '' }) {
@@ -456,5 +461,5 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     database.checkpoint();
   }
 
-  return { ...databases, proposeDatabaseChange: databaseProposals.propose, nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
+  return { ...databases, movePage: pageTree.movePage, proposeDatabaseChange: databaseProposals.propose, nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
 }

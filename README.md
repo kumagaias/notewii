@@ -28,6 +28,7 @@ In a document store these become application-side joins. In SQL they become recu
 | `[[Note title]]` links | Saving a note replaces its `LINKS_TO` relationships in the same transaction. Links and backlinks extend the context immediately. |
 | Verified citations | An agent's proposal can cite up to eight decisions, evidence, checks or notes. Relate rejects any citation that is not connected to the target note. |
 | Review lineage | Approval records a `ReviewDecision`, applies the change only if the note has not changed since the proposal (revision hash), and links the note `SUPPORTED_BY` the cited evidence. |
+| Page tree | Drag pages and databases in the sidebar to reorder them or nest them under a page. Nesting is a `CHILD_OF` edge, so a page's parent and sub-pages are part of its connected context. |
 | Page databases | A database is a `Database` node with `HAS_ROW` edges to its rows. Each row is an ordinary note, so agents and context see it. A relation column is stored as `RELATES_TO` edges, so Relate traverses it like any other link. |
 
 ## Try it locally

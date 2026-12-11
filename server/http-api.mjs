@@ -20,7 +20,7 @@ function isHumanRoute(method, pathname) {
   if (method === 'GET' || method === 'OPTIONS') return false;
   return pathname === '/api/notes' || pathname.startsWith('/api/notes/')
     || pathname === '/api/tasks' || pathname.startsWith('/api/proposals/') || pathname.startsWith('/api/gaps/')
-    || pathname.startsWith('/api/runner') || pathname === '/api/databases' || pathname.startsWith('/api/databases/');
+    || pathname.startsWith('/api/runner') || pathname === '/api/pages/move' || pathname === '/api/databases' || pathname.startsWith('/api/databases/');
 }
 
 function sendJson(response, status, body, origin) {
@@ -134,6 +134,8 @@ export async function handleApiRequest(store, request, response, { logger = cons
         else if (method === 'POST' && databaseRoute[2] && !noteId) { result = { note: store.addRow({ ...await readJson(request), databaseId }) }; status = 201; }
         else if (method === 'PATCH' && noteId) result = { row: store.updateRowValues({ ...await readJson(request), databaseId, noteId }) };
         else throw Object.assign(new Error('Route not found.'), { status: 404 });
+      } else if (method === 'POST' && pathname === '/api/pages/move') {
+        result = store.movePage(await readJson(request));
       } else if (method === 'POST' && pathname === '/api/tasks') {
         result = { task: store.createTask(await readJson(request)) };
         status = 201;

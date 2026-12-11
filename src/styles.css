@@ -315,3 +315,12 @@ h1, h2, h3 { color: var(--ink); font-weight: 750; }
 .proposal-db-rows { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
 .proposal-db-rows li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; border-bottom: 1px solid var(--line); padding: 5px 0; }
 .proposal-db-rows span { color: var(--muted); font-size: 13px; }
+
+.page-row { position: relative; }
+.page-row-dragging { opacity: .45; }
+.page-row.drop-inside { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-line); }
+.page-row.drop-before::before, .page-row.drop-after::after { content: ''; position: absolute; left: 8px; right: 8px; height: 2px; border-radius: 2px; background: var(--accent); }
+.page-row.drop-before::before { top: -1px; }
+.page-row.drop-after::after { bottom: -1px; }
+.tree-add { visibility: hidden; flex: 0 0 24px; width: 24px; height: 24px; }
+.page-row:hover .tree-add, .tree-add:focus-visible { visibility: visible; }

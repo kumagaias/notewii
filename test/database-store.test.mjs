@@ -69,3 +69,26 @@ test('an agent can propose a new database with rows, and it is created only when
   assert.equal(store.snapshot().notes.find((item) => item.id === tiramisu.id).values.year, '1960s');
   assert.equal(store.snapshot().tasks.find((item) => item.id === second.id).status, 'succeeded');
 });
+
+test('pages and databases can be reordered and nested, never inside themselves', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'notewii-tree-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const store = openGraphStore({ databasePath: join(directory, 'workspace.rl'), seed: false });
+  const a = store.createNote({ title: 'A' });
+  const b = store.createNote({ title: 'B' });
+  const c = store.createNote({ title: 'C' });
+  const database = store.createDatabase({ title: 'Table' });
+  const place = () => Object.fromEntries([...store.snapshot().notes, ...store.snapshot().databases]
+    .filter((item) => !item.databaseId).map((item) => [item.title, [item.parentId, item.position]]));
+  store.movePage({ id: c.id, parentId: null, index: 0 });
+  assert.equal(place().C[1], 0);
+  store.movePage({ id: b.id, parentId: a.id, index: 0 });
+  store.movePage({ id: database.id, parentId: a.id, index: 0 });
+  assert.deepEqual([place().B, place().Table], [[a.id, 1], [a.id, 0]]);
+  assert.throws(() => store.movePage({ id: a.id, parentId: b.id, index: 0 }), /inside itself/);
+  assert.throws(() => store.movePage({ id: a.id, parentId: database.id, index: 0 }), /only be nested under a page/);
+  // A sub-page is a connection Relate can follow.
+  assert.ok(store.getNoteContext(b.id).items.some((item) => item.id === a.id));
+  store.movePage({ id: b.id, parentId: null, index: 5 });
+  assert.equal(place().B[0], null);
+});
