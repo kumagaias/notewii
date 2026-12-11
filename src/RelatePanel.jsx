@@ -44,9 +44,9 @@ function GraphSearch({ api, version, onOpenNote }) {
  * Everything Relate can tell about the open note, in one drawer like notewii-cloud's Relate panel.
  * Views: what is connected, search, gaps with nothing behind them, and adding evidence.
  */
-export function RelatePanel({ api, note, notes, noteContext, gaps, gapsError, gapPending, version, onAskAgent, onOpenNote, onAdded, onClose }) {
+export function RelatePanel({ initialView = 'related', api, note, notes, noteContext, gaps, gapsError, gapPending, version, onAskAgent, onOpenNote, onAdded, onClose }) {
   const t = useT();
-  const [view, setView] = useState('related');
+  const [view, setView] = useState(initialView);
   const closeButton = useRef(null);
   useEffect(() => {
     closeButton.current?.focus();
@@ -61,7 +61,7 @@ export function RelatePanel({ api, note, notes, noteContext, gaps, gapsError, ga
     <section className="relate-panel" role="dialog" aria-modal="true" aria-labelledby="relate-title">
       <header className="relate-header">
         <span className="relate-icon"><Network size={17} /></span>
-        <div><strong id="relate-title">{t('findRelated')}</strong><small>{note?.title ?? ''}</small></div>
+        <div><strong id="relate-title">{view === 'search' ? t('search') : t('findRelated')}</strong><small>{view === 'search' ? t('searchHint') : note?.title ?? ''}</small></div>
         <button ref={closeButton} type="button" className="icon-button" aria-label={t('close')} onClick={onClose}><X size={17} /></button>
       </header>
       <nav className="relate-filters" aria-label={t('findRelated')}>

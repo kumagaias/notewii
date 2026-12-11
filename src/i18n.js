@@ -29,7 +29,7 @@ const en = {
   status_blocked: 'blocked', status_failed: 'failed', status_pending: 'Pending', status_approved: 'approved', status_rejected: 'rejected',
   // Relate tools
   relatedNotes: 'Related notes', searchGraph: 'Search graph', relateStore: 'Relate store', searchGraphLabel: 'Search the Relate graph',
-  searchPlaceholder: 'Search connected notes', typeAWord: 'Type a word from a note.', noMatch: 'No note matches this search.',
+  searchHint: 'Finds notes with the word and what they connect to', searchPlaceholder: 'Search notes and what they connect to', typeAWord: 'Type a word from a note.', noMatch: 'No note matches this search.',
   searchFailed: 'Search failed: {error}', startingNote: 'Starting note',
   // Settings and setup
   language: 'Language', agentSection: 'Local agent', agentHint: 'Runs on this device with only Notewii\'s tools. It uses your own plan.',
@@ -98,7 +98,7 @@ const ja = {
   status_queued: '待機中', status_in_progress: '作業中', status_waiting_approval: '承認待ち', status_succeeded: '完了',
   status_blocked: '保留', status_failed: '失敗', status_pending: '承認待ち', status_approved: '承認', status_rejected: '却下',
   relatedNotes: '関連ノート', searchGraph: 'グラフ検索', relateStore: 'Relate ストア', searchGraphLabel: 'Relate グラフを検索',
-  searchPlaceholder: 'つながっているノートを検索', typeAWord: 'ノート内の言葉を入力してください。', noMatch: '一致するノートはありません。',
+  searchHint: '言葉を含むノートと、そのつながりを探します', searchPlaceholder: 'ノートとそのつながりを検索', typeAWord: 'ノート内の言葉を入力してください。', noMatch: '一致するノートはありません。',
   searchFailed: '検索に失敗しました: {error}', startingNote: '起点のノート',
   language: '言語', agentSection: 'ローカルエージェント', agentHint: 'このデバイスで、Notewii のツールだけを使って動きます。利用枠はご自身のプランを使います。',
   autoApply: 'エージェントの変更を自動で反映', autoApplyHint: 'オフにすると、変更ごとに「承認待ち」で確認してから反映します。反映した変更は記録に残ります。',

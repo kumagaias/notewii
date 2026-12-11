@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check, ChevronDown, Clock3, FilePlus2, FileText, History, LoaderCircle, Network,
-  PanelLeftClose, PanelLeftOpen, Settings2, ShieldCheck, Sparkles, Table2,
+  PanelLeftClose, PanelLeftOpen, Search, Settings2, ShieldCheck, Sparkles, Table2,
 } from 'lucide-react';
 import { WikiLinks } from './NoteBody.jsx';
 import { ProposalCard } from './ProposalCard.jsx';
@@ -70,6 +70,12 @@ export default function App() {
   const showSetup = Boolean(runner && runner.setting === null && !setupDismissed);
   const modalOpen = showSetup || settingsOpen;
 
+  // ⌘K / Ctrl+K opens the graph search from anywhere.
+  useEffect(() => {
+    const onKey = (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setRelateOpen('search'); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   useEffect(() => { api('/api/health').then((health) => setDemoMode(health.demo === true)).catch(() => {}); }, []);
 
   const showToast = useCallback((message) => {
@@ -270,6 +276,7 @@ export default function App() {
         </div>
         {!collapsed && <>
           <nav className="sidebar-nav" aria-label={t('personal')}>
+            <button className="nav-item" type="button" aria-haspopup="dialog" onClick={() => setRelateOpen('search')}><Search size={16} /><span>{t('search')}</span><kbd className="nav-kbd">⌘K</kbd></button>
             <button className={view === 'review' ? 'nav-item nav-item-active' : 'nav-item'} type="button" onClick={() => { flushDraft(); setView('review'); }}><ShieldCheck size={16} /><span>{t('approvals')}</span>{pending.length > 0 && <span className="count-pill">{pending.length}</span>}</button>
             <button className={view === 'activity' ? 'nav-item nav-item-active' : 'nav-item'} type="button" onClick={() => { flushDraft(); setView('activity'); }}><History size={16} /><span>{t('activity')}</span></button>
           </nav>
@@ -297,7 +304,7 @@ export default function App() {
           <div className="topbar-breadcrumb"><span>{t('personal')}</span><span>/</span>{current?.kind === 'note' && current.database && view === 'page' && <><span>{current.database.title}</span><span>/</span></>}<span>{crumb}</span></div>
           <div className="topbar-actions">
             <span className="save-indicator">{saveState === 'saving' ? <><LoaderCircle className="spin" size={14} /> {t('saving')}</> : <><Check size={14} /> {demoMode ? t('demo') : t('saved')}</>}</span>
-            {view === 'page' && activeNote && <button className="button button-relate" type="button" aria-haspopup="dialog" aria-expanded={relateOpen} onClick={() => setRelateOpen(true)}><Network size={16} /><span>{t('findRelated')}</span></button>}
+            {view === 'page' && activeNote && <button className="button button-relate" type="button" aria-haspopup="dialog" aria-expanded={Boolean(relateOpen)} onClick={() => setRelateOpen('related')}><Network size={16} /><span>{t('findRelated')}</span></button>}
             <button className={`button button-ai ${panelOpen ? 'button-ai-active' : ''}`} type="button" aria-pressed={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><Sparkles size={15} />{panelOpen ? t('closeAgent') : t('openAgent')}</button>
           </div>
         </header>
@@ -326,7 +333,7 @@ export default function App() {
       </main>
 
       {panelOpen && <div className="panel-slot" inert={modalOpen}><AgentPanel runner={runner} tasks={snapshot?.tasks} note={activeNote} onSend={sendMessage} onStop={() => void run(() => api('/api/runner/stop', { method: 'POST', body: {} }).then(setRunner))} onChooseAgent={(agent) => void chooseAgent(agent)} onOpenSettings={() => setSettingsOpen(true)} onClose={() => setPanelOpen(false)} /></div>}
-      {relateOpen && <RelatePanel api={api} note={activeNote} notes={notes} noteContext={noteContext} gaps={gaps} gapsError={gapsError} gapPending={gapPending} version={graphVersion}
+      {relateOpen && <RelatePanel key={relateOpen} initialView={activeNote ? relateOpen : 'search'} api={api} note={activeNote} notes={notes} noteContext={noteContext} gaps={gaps} gapsError={gapsError} gapPending={gapPending} version={graphVersion}
         onAskAgent={(gap, targetId) => void askAgentForGap(gap, targetId)} onOpenNote={(id) => open({ kind: 'note', id })} onAdded={() => void refresh()} onClose={() => setRelateOpen(false)} />}
       {settingsOpen && <SettingsDialog runner={runner} runnerError={runnerError} onChoose={(agent) => void chooseAgent(agent)} onAutoApply={(autoApply) => void run(() => api('/api/runner/settings', { method: 'POST', body: { autoApply } }).then(setRunner))} onLocale={setLocale} onCopyHandoff={() => void copyHandoff()} onClose={() => setSettingsOpen(false)} />}
       {showSetup && !settingsOpen && <AgentSetupModal runner={runner} onChoose={(agent) => void chooseAgent(agent)} onDismiss={dismissSetup} />}
