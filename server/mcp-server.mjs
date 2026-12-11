@@ -41,7 +41,7 @@ function textResult(value) {
 }
 
 export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaultApiUrl } = {}) {
-  const server = new McpServer({ name: 'notewii-local', version: '0.1.6' });
+  const server = new McpServer({ name: 'notewii-local', version: '0.1.7' });
 
   server.registerTool('get_next_task', {
     title: 'Get the next Notewii task',
@@ -55,14 +55,14 @@ export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaul
     description: 'Find notes by keyword and return their connected decisions, evidence, checks, and graph paths.',
     inputSchema: { query: z.string().trim().min(1).max(160) },
     annotations: { readOnlyHint: true },
-  }, async ({ query }) => textResult(await getApi(apiUrl, `/api/context?query=${encodeURIComponent(query)}`)));
+  }, async ({ query }) => textResult(await getApi(apiUrl, `/api/agent/context?query=${encodeURIComponent(query)}`)));
 
   server.registerTool('get_note_context', {
     title: 'Get a note\'s connected context',
     description: 'Return the decisions, evidence, checks, tasks and linked notes within three relationships of a note, with the relationship path to each. Use these ids as citations.',
     inputSchema: { noteId: z.string().min(1).max(120) },
     annotations: { readOnlyHint: true },
-  }, async ({ noteId }) => textResult(await getApi(apiUrl, `/api/notes/${encodeURIComponent(noteId)}/context`)));
+  }, async ({ noteId }) => textResult(await getApi(apiUrl, `/api/agent/notes/${encodeURIComponent(noteId)}/context`)));
 
   server.registerTool('propose_note_update', {
     title: 'Propose a note update',

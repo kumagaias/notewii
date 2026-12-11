@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, FileText, Plus, Table2 } from 'lucide-react';
+import { ChevronDown, FileText, Lock, Plus, Table2 } from 'lucide-react';
 import { useT } from './i18n.js';
 
 const order = (a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) || (a.title ?? '').localeCompare(b.title ?? '');
@@ -79,6 +79,7 @@ export function PageTree({ pages, databases, notes, isActive, onOpen, onMove, on
           style={{ visibility: hasChildren ? 'visible' : 'hidden' }} onClick={() => toggle(item.id)}><ChevronDown size={13} className={open ? '' : 'rotated'} /></button>
         <button className="page-select" type="button" onClick={() => onOpen({ kind: item.kind, id: item.id })}>
           {item.kind === 'database' ? <Table2 size={15} /> : <FileText size={15} />}<span className="page-name">{item.title || t('untitled')}</span>
+          {item.markedConfidential && <Lock size={12} className="tree-lock" aria-label={t('confidentialOn')} />}
         </button>
         {item.kind === 'note' && <button className="tree-add icon-button" type="button" aria-label={t('addSubpage')} title={t('addSubpage')} onClick={() => { toggle(item.id, true); onAddChild(item.id); }}><Plus size={13} /></button>}
       </div>

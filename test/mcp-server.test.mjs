@@ -20,8 +20,8 @@ test('MCP exposes scoped graph tools and leaves note changes pending approval', 
     let payload;
     try {
     if (url.pathname === '/api/agent/next') payload = { task: store.getNextTask() };
-    else if (url.pathname.endsWith('/context') && url.pathname.startsWith('/api/notes/')) payload = store.getNoteContext(decodeURIComponent(url.pathname.split('/')[3]));
-    else if (url.pathname === '/api/context') payload = { items: store.searchContext(url.searchParams.get('query')) };
+    else if (url.pathname.endsWith('/context') && url.pathname.startsWith('/api/agent/notes/')) payload = store.getNoteContext(decodeURIComponent(url.pathname.split('/')[4]));
+    else if (url.pathname === '/api/agent/context') payload = { items: store.searchContext(url.searchParams.get('query')) };
     else if (url.pathname === '/api/agent/proposals') payload = { proposal: store.createProposal(body) };
     else if (url.pathname === '/api/agent/results') payload = { result: store.recordTaskResult(body) };
     else return new Response(JSON.stringify({ error: 'Route not found.' }), { status: 404 });

@@ -8,6 +8,7 @@ import { ProposalCard } from './ProposalCard.jsx';
 import { AgentPanel } from './AgentPanel.jsx';
 import { SearchDialog } from './SearchDialog.jsx';
 import { PageTree } from './PageTree.jsx';
+import { ConfidentialNotice, ConfidentialToggle, PrivacySettings } from './Privacy.jsx';
 import { DatabaseView, RowProperties } from './DatabaseView.jsx';
 import { AgentSetupModal, SettingsDialog, agentLabels, useAgentRunner } from './AgentRunner.jsx';
 import { LocaleContext, initialLocale, makeT } from './i18n.js';
@@ -113,6 +114,8 @@ export default function App() {
     return note ? { kind: 'note', note, database: databases.find((item) => item.id === note.databaseId) ?? null } : null;
   }, [selection, notes, pages, databases]);
   const activeNote = current?.kind === 'note' ? current.note : null;
+  const pageItem = current?.kind === 'database' ? current.database : activeNote;
+  const setConfidential = (confidential) => run(() => api('/api/privacy/confidential', { method: 'POST', body: { id: pageItem.id, confidential } }));
   useEffect(() => { if (selection) writeStored('notewii.selection', JSON.stringify(selection)); }, [selection]);
 
   const graphVersion = snapshot ? `${snapshot.graph.counts.nodes}:${snapshot.graph.counts.relationships}:${textHash(notes)}` : '';
@@ -224,13 +227,14 @@ export default function App() {
   }
 
   // The page the chat is about: the open note, or the open database page.
-  const chatPage = current?.kind === 'database' ? { databaseId: current.database.id, title: current.database.title }
-      : activeNote ? { noteId: activeNote.id, title: activeNote.title } : null;
+  const chatPage = current?.kind === 'database' ? { databaseId: current.database.id, title: current.database.title, confidential: current.database.confidential }
+      : activeNote ? { noteId: activeNote.id, title: activeNote.title, confidential: activeNote.confidential } : null;
 
   // A chat message becomes a queued task for the open page, then the chosen local agent starts on it.
   async function sendMessage(message) {
     if (!chatPage) return false;
-    const { title, ...target } = chatPage;
+    if (chatPage.confidential) return false;
+    const { title, confidential, ...target } = chatPage;
     const started = await run(async () => {
       const { task } = await api('/api/tasks', { method: 'POST', body: { title: message.slice(0, 160), prompt: message, ...target } });
       // While the agent is busy the message waits in the queue; the next run picks it up.
@@ -297,6 +301,7 @@ export default function App() {
           <div className="topbar-breadcrumb"><span>{t('personal')}</span><span>/</span>{current?.kind === 'note' && current.database && view === 'page' && <><span>{current.database.title}</span><span>/</span></>}<span>{crumb}</span></div>
           <div className="topbar-actions">
             <span className="save-indicator">{saveState === 'saving' ? <><LoaderCircle className="spin" size={14} /> {t('saving')}</> : <><Check size={14} /> {demoMode ? t('demo') : t('saved')}</>}</span>
+            {view === 'page' && <ConfidentialToggle item={pageItem} onChange={(confidential) => void setConfidential(confidential)} />}
             <button className={`button button-ai ${panelOpen ? 'button-ai-active' : ''}`} type="button" aria-pressed={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><Sparkles size={15} />{panelOpen ? t('closeAgent') : t('openAgent')}</button>
           </div>
         </header>
@@ -312,9 +317,10 @@ export default function App() {
                 {snapshot?.tasks.length ? <ul className="activity-list">{snapshot.tasks.map((task) => <li className="activity-row" key={task.id}><Clock3 size={16} /><div><strong>{task.title}</strong><p>{task.prompt}</p></div><span className={`status-tag status-${task.status.replaceAll('_', '-')}`}>{t(`status_${task.status}`)}</span></li>)}</ul>
                   : <p className="muted-copy">{t('noActivity')}</p>}
               </section>
-                : current?.kind === 'database' ? <DatabaseView key={current.database.id} database={current.database} notes={notes} {...databaseApi(current.database)} />
+                : current?.kind === 'database' ? <><ConfidentialNotice item={current.database} /><DatabaseView key={current.database.id} database={current.database} notes={notes} {...databaseApi(current.database)} /></>
                   : activeNote && draft.id === activeNote.id ? <section className="note-editor">
                     <input className="page-title-input" aria-label={t('noteTitle')} value={draft.title} maxLength={160} placeholder={t('untitled')} onChange={(event) => editDraft({ title: event.target.value })} />
+                    <ConfidentialNotice item={activeNote} />
                     {current.database && <RowProperties database={current.database} note={activeNote} notes={notes} onUpdateRow={databaseApi(current.database).onUpdateRow} />}
                     <BodyEditor key={activeNote.id} body={draft.body} notes={notes} label={t('noteBody')} placeholder={t('bodyPlaceholder')} editHint={t('clickToEdit')}
                       onChange={(body) => editDraft({ body })} onOpenNote={(id) => open({ kind: 'note', id })} />
@@ -327,7 +333,10 @@ export default function App() {
 
       {panelOpen && <div className="panel-slot" inert={modalOpen}><AgentPanel runner={runner} tasks={snapshot?.tasks} note={chatPage} onSend={sendMessage} onStop={() => void run(() => api('/api/runner/stop', { method: 'POST', body: {} }).then(setRunner))} onChooseAgent={(agent) => void chooseAgent(agent)} onOpenSettings={() => setSettingsOpen(true)} onClose={() => setPanelOpen(false)} /></div>}
       {searchOpen && <SearchDialog api={api} notes={notes} version={graphVersion} onOpenNote={(id) => open({ kind: 'note', id })} onClose={() => setSearchOpen(false)} />}
-      {settingsOpen && <SettingsDialog runner={runner} runnerError={runnerError} onChoose={(agent) => void chooseAgent(agent)} onAutoApply={(autoApply) => void run(() => api('/api/runner/settings', { method: 'POST', body: { autoApply } }).then(setRunner))} onLocale={setLocale} onCopyHandoff={() => void copyHandoff()} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsDialog runner={runner} runnerError={runnerError} onChoose={(agent) => void chooseAgent(agent)} onAutoApply={(autoApply) => void run(() => api('/api/runner/settings', { method: 'POST', body: { autoApply } }).then(setRunner))} onLocale={setLocale} onCopyHandoff={() => void copyHandoff()} onClose={() => setSettingsOpen(false)}>
+        <PrivacySettings terms={snapshot?.sensitiveTerms ?? []} onAdd={(value) => run(() => api('/api/privacy/terms', { method: 'POST', body: { value } }))}
+          onRemove={(id) => void run(() => api('/api/privacy/terms/remove', { method: 'POST', body: { id } }))} />
+      </SettingsDialog>}
       {showSetup && !settingsOpen && <AgentSetupModal runner={runner} onChoose={(agent) => void chooseAgent(agent)} onDismiss={dismissSetup} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>

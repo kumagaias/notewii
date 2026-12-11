@@ -324,3 +324,14 @@ h1, h2, h3 { color: var(--ink); font-weight: 750; }
 .page-row.drop-after::after { bottom: -1px; }
 .tree-add { visibility: hidden; flex: 0 0 24px; width: 24px; height: 24px; }
 .page-row:hover .tree-add, .tree-add:focus-visible { visibility: visible; }
+
+.button-lock { color: var(--muted); }
+.button-lock-on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-dark); }
+.button-lock:disabled { cursor: default; opacity: 1; }
+.confidential-notice { display: flex; align-items: center; gap: 7px; margin: 0 0 16px; border-radius: 8px; padding: 8px 12px; background: var(--accent-soft); color: var(--accent-dark); font-size: 14px; }
+.tree-lock { margin-left: auto; color: var(--soft-muted); }
+.term-form { display: flex; gap: 8px; width: 100%; }
+.term-form input { flex: 1; min-width: 0; min-height: 38px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 10px; background: var(--panel); font-size: 14px; }
+.term-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.term-list li { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 2px 2px 2px 10px; font-size: 14px; }
+.term-list .icon-button { width: 26px; height: 26px; }

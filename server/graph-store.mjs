@@ -5,6 +5,7 @@ import { Database } from '@relate/relate';
 import { addKnowledge, connectionPath, graphGaps, noteHistory, noteImpact } from './graph-insights.mjs';
 import { createDatabaseProposals } from './database-proposals.mjs';
 import { createPageTree } from './page-tree.mjs';
+import { createPrivacy } from './privacy.mjs';
 import { assertProposalBudget, createPageProposals } from './page-proposals.mjs';
 import { createDatabaseStore, parseRowValues } from './database-store.mjs';
 import { noteContext, proposalCitations, searchContext as searchGraphContext, syncWikiLinks, validateCitations } from './graph-context.mjs';
@@ -165,11 +166,15 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     const agent = rowOrNull(run('MATCH (a:Agent {id: $id}) RETURN a.lastSeenAt AS lastSeenAt', { id: AGENT_ID }));
     // Sidebar order and nesting; pages without a position come last.
     const tree = pageTree.layout();
-    const placed = (item) => ({ ...item, parentId: tree.get(item.id)?.parentId ?? null, position: tree.get(item.id)?.position ?? null });
+    const hidden = privacy.confidentialIds();
+    const marked = new Set(run('MATCH (page) WHERE page.confidential = true RETURN page.id AS id').map((row) => row.id));
+    const placed = (item) => ({ ...item, parentId: tree.get(item.id)?.parentId ?? null, position: tree.get(item.id)?.position ?? null,
+      confidential: hidden.has(item.id), markedConfidential: marked.has(item.id) });
     return {
       workspace,
       notes: notes.map(placed),
       databases: databases.listDatabases().map(placed),
+      sensitiveTerms: privacy.listTerms(),
       tasks,
       proposals,
       pendingCount: proposals.filter((proposal) => proposal.status === 'pending').length,
@@ -181,6 +186,7 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
 
   const databases = createDatabaseStore({ run, inTransaction, now, workspaceId: WORKSPACE_ID });
   const pageTree = createPageTree({ run, inTransaction });
+  const privacy = createPrivacy({ run, inTransaction, now, workspaceId: WORKSPACE_ID });
   const databaseProposals = createDatabaseProposals({ run, inTransaction, now, agentId: AGENT_ID, databases });
   const pageProposals = createPageProposals({ run, inTransaction, now, agentId: AGENT_ID, createNote: (page) => createNote(page), movePage: pageTree.movePage });
 
@@ -276,6 +282,7 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     if ((noteId === undefined) === (databaseId === undefined)) throw new TypeError('Give either noteId or databaseId.');
     const cleanNoteId = requiredText(noteId ?? databaseId, noteId === undefined ? 'databaseId' : 'noteId', 120);
     const label = noteId === undefined ? 'Database' : 'Note';
+    if (privacy.confidentialIds().has(cleanNoteId)) throw Object.assign(new Error('This page is confidential, so it is not sent to the agent.'), { status: 403 });
     const createdAt = now();
     const row = rowOrNull(run(`MATCH (note:${label} {id: $noteId})
       CREATE (task:Task {id: $id, title: $title, prompt: $prompt, status: 'queued', createdAt: $createdAt, updatedAt: $createdAt})
@@ -472,5 +479,5 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     database.checkpoint();
   }
 
-  return { ...databases, movePage: pageTree.movePage, proposeDatabaseChange: databaseProposals.propose, proposeNewPage: pageProposals.propose, nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
+  return { ...databases, privacy, movePage: pageTree.movePage, proposeDatabaseChange: databaseProposals.propose, proposeNewPage: pageProposals.propose, nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
 }

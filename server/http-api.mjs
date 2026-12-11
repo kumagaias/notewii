@@ -20,7 +20,18 @@ function isHumanRoute(method, pathname) {
   if (method === 'GET' || method === 'OPTIONS') return false;
   return pathname === '/api/notes' || pathname.startsWith('/api/notes/')
     || pathname === '/api/tasks' || pathname.startsWith('/api/proposals/') || pathname.startsWith('/api/gaps/')
-    || pathname.startsWith('/api/runner') || pathname === '/api/pages/move' || pathname === '/api/databases' || pathname.startsWith('/api/databases/');
+    || pathname.startsWith('/api/runner') || pathname === '/api/pages/move' || pathname.startsWith('/api/privacy/') || pathname === '/api/databases' || pathname.startsWith('/api/databases/');
+}
+
+/** Drop confidential context and database rows from a task before it goes to the agent. */
+function forAgentWith(privacy) {
+  return (task) => {
+    const hidden = privacy.confidentialIds();
+    const next = { ...task };
+    if (next.context) next.context = privacy.withoutConfidential(next.context, hidden);
+    if (next.database) next.database = { ...next.database, rows: next.database.rows.filter((row) => !hidden.has(row.id)) };
+    return next;
+  };
 }
 
 function sendJson(response, status, body, origin) {
@@ -53,6 +64,8 @@ async function readJson(request) {
 
 export async function handleApiRequest(store, request, response, { logger = console, appPort = 5173, apiPort = 4174, runner = null, demo = false } = {}) {
     const requestId = randomUUID();
+    const privacy = store.privacy;
+    const forAgent = forAgentWith(privacy);
     const origin = request.headers.origin;
     const method = request.method ?? 'GET';
     let url;
@@ -110,6 +123,18 @@ export async function handleApiRequest(store, request, response, { logger = cons
         else if (view === 'impact') result = store.getImpact(noteId);
         else if (view === 'history') result = store.getHistory(noteId);
         else result = store.getConnection(noteId, url.searchParams.get('to') ?? '');
+      } else if (method === 'GET' && pathname === '/api/agent/context') {
+        // The agent's view of search: confidential pages dropped, sensitive values replaced.
+        const query = url.searchParams.get('query') ?? '';
+        result = { items: query.trim() ? privacy.redact(privacy.withoutConfidential(store.searchContext(privacy.restore(query, { strict: false })))) : [] };
+      } else if (method === 'GET' && /^\/api\/agent\/notes\/[^/]+\/context$/.test(pathname)) {
+        const noteId = decodeURIComponent(pathname.slice('/api/agent/notes/'.length, -'/context'.length));
+        const hidden = privacy.confidentialIds();
+        if (hidden.has(noteId)) throw Object.assign(new Error('This page is confidential.'), { status: 403 });
+        const context = store.getNoteContext(noteId);
+        const items = privacy.withoutConfidential(context.items, hidden);
+        const kept = new Set([noteId, ...items.map((item) => item.id)]);
+        result = privacy.redact({ note: context.note, items, relationships: context.relationships.filter((link) => kept.has(link.sourceId) && kept.has(link.targetId)) });
       } else if (method === 'GET' && pathname === '/api/gaps') {
         result = store.getGaps();
       } else if (method === 'POST' && pathname === '/api/gaps/tasks') {
@@ -119,6 +144,13 @@ export async function handleApiRequest(store, request, response, { logger = cons
         const noteId = decodeURIComponent(pathname.slice('/api/notes/'.length, -'/knowledge'.length));
         result = { item: store.addNoteKnowledge({ ...await readJson(request), noteId }) };
         status = 201;
+      } else if (method === 'POST' && pathname === '/api/privacy/terms') {
+        result = { term: privacy.addTerm((await readJson(request)).value) };
+        status = 201;
+      } else if (method === 'POST' && pathname === '/api/privacy/terms/remove') {
+        result = privacy.removeTerm((await readJson(request)).id);
+      } else if (method === 'POST' && pathname === '/api/privacy/confidential') {
+        result = privacy.setConfidential(await readJson(request));
       } else if (method === 'POST' && pathname === '/api/notes') {
         result = { note: store.createNote(await readJson(request)) };
         status = 201;
@@ -140,7 +172,7 @@ export async function handleApiRequest(store, request, response, { logger = cons
         result = { task: store.createTask(await readJson(request)) };
         status = 201;
       } else if (runner && method === 'GET' && pathname === '/api/runner') {
-        result = runner.status();
+        result = privacy.restore(runner.status(), { strict: false });
       } else if (runner && method === 'POST' && pathname === '/api/runner/settings') {
         const body = await readJson(request);
         result = typeof body.autoApply === 'boolean' && body.agent === undefined ? runner.setAutoApply(body.autoApply) : runner.setAgent(body.agent);
@@ -155,18 +187,23 @@ export async function handleApiRequest(store, request, response, { logger = cons
         const { taskId } = await readJson(request);
         const task = store.getNextTask({ taskId });
         if (task) store.markAgentSeen();
-        result = { task };
+        // A page marked confidential after the message was queued is not sent either.
+        if (task && privacy.confidentialIds().has(task.noteId ?? task.database?.id)) {
+          store.recordTaskResult({ taskId: task.id, status: 'blocked', summary: 'Not sent: the page is confidential.' });
+          throw Object.assign(new Error('This page is confidential, so it is not sent to the agent.'), { status: 403 });
+        }
+        result = { task: task && privacy.redact(forAgent(task)) };
       } else if (method === 'POST' && pathname === '/api/agent/proposals') {
-        result = { proposal: store.createProposal(await readJson(request)) };
+        result = { proposal: store.createProposal(privacy.restore(await readJson(request))) };
         status = 201;
       } else if (method === 'POST' && pathname === '/api/agent/page-proposals') {
-        result = { proposal: store.proposeNewPage(await readJson(request)) };
+        result = { proposal: store.proposeNewPage(privacy.restore(await readJson(request))) };
         status = 201;
       } else if (method === 'POST' && pathname === '/api/agent/database-proposals') {
-        result = { proposal: store.proposeDatabaseChange(await readJson(request)) };
+        result = { proposal: store.proposeDatabaseChange(privacy.restore(await readJson(request))) };
         status = 201;
       } else if (method === 'POST' && pathname === '/api/agent/results') {
-        result = { result: store.recordTaskResult(await readJson(request)) };
+        result = { result: store.recordTaskResult(privacy.restore(await readJson(request), { strict: false })) };
         status = 201;
       } else {
         const approvalMatch = pathname.match(/^\/api\/proposals\/([^/]+)\/(approve|reject)$/);

@@ -59,8 +59,8 @@ export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent,
       </div>}
       {runner && !Object.values(runner.available).some(Boolean) && <p className="ai-hint">{t('noAgentInstalled')} <button className="text-button" type="button" onClick={onOpenSettings}>{t('settings')}</button></p>}
       <form className="ai-composer" onSubmit={submit}>
-        <textarea aria-label={t('messageLabel')} value={text} maxLength={2400} rows={3} disabled={!note}
-          placeholder={note ? t('chatPlaceholder', { title: note.title }) : t('openNoteFirst')}
+        <textarea aria-label={t('messageLabel')} value={text} maxLength={2400} rows={3} disabled={!note || note.confidential}
+          placeholder={note?.confidential ? t('confidentialChat') : note ? t('chatPlaceholder', { title: note.title }) : t('openNoteFirst')}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event); }} />
         <div className="ai-composer-row">
@@ -71,7 +71,7 @@ export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent,
           </select>
           <div className="ai-composer-actions">
             {running && <button className="stop-button" type="button" aria-label={t('stop')} title={t('stop')} onClick={onStop}><Square size={12} /></button>}
-            <button className="send-button" type="submit" aria-label={t('send')} title={t('send')} disabled={!note || !text.trim() || sending || !enabled}><ArrowUp size={16} /></button>
+            <button className="send-button" type="submit" aria-label={t('send')} title={t('send')} disabled={!note || note.confidential || !text.trim() || sending || !enabled}><ArrowUp size={16} /></button>
           </div>
         </div>
       </form>

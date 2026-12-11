@@ -29,6 +29,7 @@ In a document store these become application-side joins. In SQL they become recu
 | Verified citations | An agent's proposal can cite up to eight decisions, evidence, checks or notes. Relate rejects any citation that is not connected to the target note. |
 | Review lineage | Approval records a `ReviewDecision`, applies the change only if the note has not changed since the proposal (revision hash), and links the note `SUPPORTED_BY` the cited evidence. |
 | Page tree | Drag pages and databases in the sidebar to reorder them or nest them under a page. Nesting is a `CHILD_OF` edge, so a page's parent and sub-pages are part of its connected context. |
+| **Private information** stays on the device | Mark a page confidential and Relate finds everything under it (`CHILD_OF*`, `HAS_ROW`) in one query; none of it, not even its title in a `[[link]]` elsewhere, is sent to the agent, and context paths that pass through it are dropped. Your own sensitive words and detected emails, phone numbers, card numbers, ID numbers and API keys become placeholders such as `⟦EMAIL_1a2b3c4d⟧` before anything leaves, and are matched back when the agent's change returns. |
 | Page databases | A database is a `Database` node with `HAS_ROW` edges to its rows. Each row is an ordinary note, so agents and context see it. A relation column is stored as `RELATES_TO` edges, so Relate traverses it like any other link. |
 
 ## Try it locally

@@ -1,3 +1,12 @@
+# Review — private information before the cloud (December 12, 2026)
+
+What leaves the device: Codex and Claude Code send what the Notewii MCP tools return to their cloud model. Every agent-facing route now goes through `server/privacy.mjs`:
+- `/api/agent/next`, `/api/agent/context` and `/api/agent/notes/:id/context` (the MCP tools use only these) drop confidential pages and redact the rest. The UI keeps using the unredacted read routes; the agent cannot reach them (no shell, only the MCP tools).
+- **Confidential pages:** a page or database marked confidential, any page under it (`CHILD_OF*1..20`) and any row of a confidential database are found with one Relate query. They are never sent: tasks on them are refused (also if the page was marked after the message was queued), context items and search results whose path passes through them are dropped, and their titles are redacted wherever they appear in sent text.
+- **Redaction:** the person's terms (stored as `SensitiveTerm` nodes, human routes only), confidential titles, and detected emails, phone numbers, Luhn-valid card numbers, 12-digit ID numbers and common API key formats become `⟦KIND_hash8⟧` placeholders. The mapping stays in memory in this process.
+- **Matching back:** proposals (note, new page, database) are restored before validation and saving. A placeholder this process never issued is refused (400), so a guessed or garbled one cannot reach a page. Results and the agent's reply are restored for display only.
+- Limits: detection is pattern-based and will miss some private text (names, addresses); list them as terms or mark the page confidential. Decisions or evidence linked to both a confidential and an open page can still be sent through the open page.
+
 # Review — changes since 0.1.4 (December 12, 2026)
 
 Scope: Markdown pages, the search dialog, connected pages, database chat and `propose_database_change`, the page tree.

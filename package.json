@@ -1,6 +1,6 @@
 {
   "name": "notewii",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "A local notebook where coding agents propose cited changes from a Relate graph, and a person approves them.",
   "license": "Apache-2.0",
   "type": "module",

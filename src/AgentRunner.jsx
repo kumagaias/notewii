@@ -55,7 +55,7 @@ export function AgentSetupModal({ runner, onChoose, onDismiss }) {
 }
 
 /** Settings live in a dialog opened from the sidebar: language and the local agent. */
-export function SettingsDialog({ runner, runnerError, onChoose, onAutoApply, onLocale, onCopyHandoff, onClose }) {
+export function SettingsDialog({ runner, runnerError, onChoose, onAutoApply, onLocale, onCopyHandoff, onClose, children }) {
   const t = useT();
   const locale = useLocale();
   useEscape(onClose);
@@ -80,6 +80,7 @@ export function SettingsDialog({ runner, runnerError, onChoose, onAutoApply, onL
           <label className="settings-check"><input type="checkbox" checked={runner.autoApply} onChange={(event) => onAutoApply(event.target.checked)} /><span>{t('autoApply')}<small>{t('autoApplyHint')}</small></span></label>
         </>}
       </div>
+      {children}
       <div className="settings-section"><h3>MCP</h3>
         <p className="dialog-copy">{t('ownSession')}</p>
         <code className="settings-code">{mcpCommand}</code>
