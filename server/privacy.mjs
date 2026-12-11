@@ -90,7 +90,13 @@ export function createPrivacy({ run, inTransaction, now, workspaceId }) {
   function redactText(text, terms) {
     if (typeof text !== 'string' || !text) return text;
     let out = text;
-    for (const { value, kind } of terms) out = out.replace(new RegExp(escapeRegExp(value), 'gi'), (match) => tokenFor(kind, match));
+    // One pass over all terms (longest first), so a short term can never match inside a placeholder
+    // that a longer term has just produced.
+    if (terms.length) {
+      const kinds = new Map(terms.map((term) => [term.value.toLowerCase(), term.kind]));
+      const pattern = new RegExp(terms.map((term) => escapeRegExp(term.value)).join('|'), 'gi');
+      out = out.replace(pattern, (match) => tokenFor(kinds.get(match.toLowerCase()) ?? 'TERM', match));
+    }
     for (const detector of DETECTORS) {
       out = out.replace(detector.pattern, (match) => (detector.accept && !detector.accept(match) ? match : tokenFor(detector.kind, match)));
     }

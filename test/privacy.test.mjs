@@ -81,3 +81,13 @@ test('confidential pages, and everything under them, never reach the agent', asy
   const search = (await call(store, 'GET', '/api/agent/context?query=private')).json;
   assert.deepEqual(search.items, []);
 });
+
+test('a short term never breaks a placeholder made for a longer one', async (t) => {
+  const store = setup(t);
+  await call(store, 'POST', '/api/privacy/terms', { value: 'Project Falcon' }, APP);
+  await call(store, 'POST', '/api/privacy/terms', { value: 'ab' }, APP);
+  await call(store, 'POST', '/api/privacy/terms', { value: 'TERM' }, APP);
+  const sent = store.privacy.redact('Project Falcon and ab, written by a TERM team.');
+  assert.ok(!/Falcon|\bab\b|TERM team/.test(sent.replace(/⟦[A-Z]+_[0-9a-f]{8}⟧/g, '')), sent);
+  assert.equal(store.privacy.restore(sent), 'Project Falcon and ab, written by a TERM team.');
+});
