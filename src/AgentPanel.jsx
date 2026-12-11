@@ -38,7 +38,8 @@ export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent,
       {(!run || run.state === 'idle') && <p className="ai-empty">{t('askAbout')}</p>}
       {run && run.state !== 'idle' && <article className="ai-answer">
         <div className="ai-answer-label">{agentLabels[run.agent] ?? 'Agent'}<span>{t(`runState_${run.state}`)}</span></div>
-        {run.output ? <div className="ai-answer-text">{run.output.trim().split('\n').slice(-14).join('\n')}</div> : <p className="ai-empty">{t('working')}</p>}
+        {run.output.trim() ? <div className="ai-answer-text">{run.output.trim()}</div> : <p className="ai-empty">{running ? t('working') : t('noReply')}</p>}
+        {run.log?.trim() && <details className="ai-log"><summary>{t('details')}</summary><pre>{run.log.trim().split('\n').slice(-40).join('\n')}</pre></details>}
       </article>}
       <div ref={endRef} />
     </div>

@@ -99,7 +99,7 @@ test('a run needs a chosen, installed agent and a queued task', (t) => {
 test('one run at a time, in a temporary folder that is removed, with its output kept', async (t) => {
   const settingsPath = join(tempDir(t), 'settings.json');
   const calls = [];
-  const runner = createAgentRunner({ settingsPath, platform: 'darwin', locate: () => '/bin/claude', env: { PATH: '/bin', CLAUDECODE: '1' }, spawnImpl: fakeSpawn('setTimeout(() => { console.log("\\u001b[32mproposal created\\u001b[0m"); }, 150)', calls) });
+  const runner = createAgentRunner({ settingsPath, platform: 'darwin', locate: () => '/bin/claude', env: { PATH: '/bin', CLAUDECODE: '1' }, spawnImpl: fakeSpawn('setTimeout(() => { console.error("working on the task"); console.log("\\u001b[32mproposal created\\u001b[0m"); }, 150)', calls) });
   runner.setAgent('claude');
   assert.equal(runner.start({ apiUrl: 'http://127.0.0.1:4999' }).run.state, 'running');
   assert.throws(() => runner.start({ apiUrl: 'http://127.0.0.1:4999' }), { status: 409, message: /already working/ });
@@ -111,6 +111,7 @@ test('one run at a time, in a temporary folder that is removed, with its output 
   const done = await waitFor(runner, 'succeeded');
   assert.equal(done.run.exitCode, 0);
   assert.equal(done.run.output.trim(), 'proposal created');
+  assert.equal(done.run.log.trim(), 'working on the task');
   assert.equal(existsSync(options.cwd), false);
 });
 

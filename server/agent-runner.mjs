@@ -128,7 +128,8 @@ export function createAgentRunner({
   killGraceMs = 5000,
 } = {}) {
   const supported = platform !== 'win32';
-  let run = { state: 'idle', agent: null, startedAt: null, finishedAt: null, exitCode: null, output: '' };
+  // `output` is the agent's reply (stdout) plus Notewii's own notes; `log` is its progress on stderr.
+  let run = { state: 'idle', agent: null, startedAt: null, finishedAt: null, exitCode: null, output: '', log: '' };
   let child = null;
   let timer = null;
 
@@ -137,8 +138,8 @@ export function createAgentRunner({
   }
 
   function status() {
-    const { state, agent, startedAt, finishedAt, exitCode, output } = run;
-    return { supported, setting: readAgentSetting(settingsPath), available: available(), run: { state, agent, startedAt, finishedAt, exitCode, output } };
+    const { state, agent, startedAt, finishedAt, exitCode, output, log } = run;
+    return { supported, setting: readAgentSetting(settingsPath), available: available(), run: { state, agent, startedAt, finishedAt, exitCode, output, log } };
   }
 
   function setAgent(agent) {
@@ -176,7 +177,7 @@ export function createAgentRunner({
     const { command, args } = buildAgentCommand(agent, { executable, nodePath, mcpScript, apiUrl, workDir, taskId });
     const childEnv = { ...env, NO_COLOR: '1' };
     delete childEnv.CLAUDECODE;
-    run = { state: 'running', agent, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, output: '' };
+    run = { state: 'running', agent, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, output: '', log: '' };
     const current = run;
     const finish = (state, exitCode, note = '') => {
       if (current !== run || run.state !== 'running') return;
@@ -188,7 +189,7 @@ export function createAgentRunner({
 
     child = spawnImpl(command, args, { cwd: workDir, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true, shell: false });
     child.stdout?.on('data', (chunk) => { if (current === run) run.output = appendOutput(run.output, chunk); });
-    child.stderr?.on('data', (chunk) => { if (current === run) run.output = appendOutput(run.output, chunk); });
+    child.stderr?.on('data', (chunk) => { if (current === run) run.log = appendOutput(run.log, chunk); });
     child.on('error', () => finish('failed', null, `${AGENTS[agent].label} could not be started.`));
     child.on('close', (code, signal) => {
       if (current.stopping) finish('stopped', code, 'Stopped in Notewii.');
