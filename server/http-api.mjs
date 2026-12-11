@@ -157,6 +157,9 @@ export async function handleApiRequest(store, request, response, { logger = cons
       } else if (method === 'POST' && pathname === '/api/agent/proposals') {
         result = { proposal: store.createProposal(await readJson(request)) };
         status = 201;
+      } else if (method === 'POST' && pathname === '/api/agent/database-proposals') {
+        result = { proposal: store.proposeDatabaseChange(await readJson(request)) };
+        status = 201;
       } else if (method === 'POST' && pathname === '/api/agent/results') {
         result = { result: store.recordTaskResult(await readJson(request)) };
         status = 201;

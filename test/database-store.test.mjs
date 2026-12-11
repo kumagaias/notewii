@@ -35,3 +35,37 @@ test('a page database keeps rows as notes and relations as graph edges', (t) => 
   const renamed = store.updateDatabase({ databaseId: database.id, title: 'Roadmap' });
   assert.equal(renamed.title, 'Roadmap');
 });
+
+test('an agent can propose a new database with rows, and it is created only when approved', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'notewii-dbprop-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const store = openGraphStore({ databasePath: join(directory, 'workspace.rl'), seed: false });
+  const note = store.createNote({ title: 'Sweets', body: '' });
+  const task = store.createTask({ title: 'Make a table', prompt: 'Make a sweets database', noteId: note.id });
+  store.getNextTask({ taskId: task.id });
+  const proposal = store.proposeDatabaseChange({
+    taskId: task.id, title: 'Sweets database', rationale: 'Asked for a table.',
+    newDatabase: { title: 'World sweets', properties: [{ id: 'country', name: 'Country', kind: 'text' }, { id: 'kind', name: 'Kind', kind: 'select', options: ['Cake', 'Pastry'] }] },
+    addRows: [{ title: 'Tiramisu', values: { country: 'Italy', kind: 'Cake' } }, { title: 'Baklava', body: '**Layers** of filo.', values: { country: 'Türkiye', kind: 'Pastry' } }],
+  });
+  assert.equal(store.listDatabases().length, 0);
+  assert.throws(() => store.proposeDatabaseChange({ taskId: task.id, title: 'Bad', rationale: 'x', newDatabase: { title: 'X', properties: [] }, addRows: [{ title: 'A', values: { nope: 1 } }] }), /unknown property/);
+  assert.equal(store.snapshot().proposals.find((item) => item.id === proposal.id).kind, 'database');
+  store.decideProposal(proposal.id, 'approved', 'ok');
+  const [database] = store.listDatabases();
+  assert.equal(database.title, 'World sweets');
+  const rows = store.snapshot().notes.filter((item) => item.databaseId === database.id);
+  assert.deepEqual(rows.map((row) => [row.title, row.values.country, row.values.kind]).sort(), [['Baklava', 'Türkiye', 'Pastry'], ['Tiramisu', 'Italy', 'Cake']]);
+  assert.equal(rows.find((row) => row.title === 'Baklava').body, '**Layers** of filo.');
+
+  // A task on the database page sees its columns and rows, and can add a column and fill it in.
+  const second = store.createTask({ title: 'Add origin year', prompt: 'Add a year column', databaseId: database.id });
+  const claimed = store.getNextTask({ taskId: second.id });
+  assert.equal(claimed.database.rows.length, 2);
+  const tiramisu = claimed.database.rows.find((row) => row.title === 'Tiramisu');
+  const change = store.proposeDatabaseChange({ taskId: second.id, title: 'Year', rationale: 'Asked.', databaseId: database.id,
+    addProperties: [{ id: 'year', name: 'Year', kind: 'text' }], updateRows: [{ noteId: tiramisu.id, values: { year: '1960s' } }] });
+  store.decideProposal(change.id, 'approved');
+  assert.equal(store.snapshot().notes.find((item) => item.id === tiramisu.id).values.year, '1960s');
+  assert.equal(store.snapshot().tasks.find((item) => item.id === second.id).status, 'succeeded');
+});

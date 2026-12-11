@@ -41,7 +41,7 @@ export function validateProperties(properties) {
   });
 }
 
-function validateValue(property, value) {
+export function validateValue(property, value) {
   if (value === null || value === undefined || value === '') return null;
   switch (property.kind) {
     case 'checkbox':
@@ -117,15 +117,15 @@ export function createDatabaseStore({ run, inTransaction, now, workspaceId }) {
     return readDatabase(current.id);
   }
 
-  function addRow({ databaseId, title }) {
+  function addRow({ databaseId, title, body = '' }) {
     const database = readDatabase(text(databaseId, 'databaseId', 120));
     const id = randomUUID();
     return inTransaction(() => run(`MATCH (workspace:Workspace {id: $workspaceId}), (d:Database {id: $databaseId})
-      CREATE (note:Note {id: $id, title: $title, body: '', values: '{}', createdAt: $now, updatedAt: $now})
+      CREATE (note:Note {id: $id, title: $title, body: $body, values: '{}', createdAt: $now, updatedAt: $now})
       CREATE (workspace)-[:HAS_NOTE]->(note)
       CREATE (d)-[:HAS_ROW]->(note)
       RETURN note.id AS id, note.title AS title, note.body AS body`, {
-      workspaceId, databaseId: database.id, id, title: text(title, 'title', 160), now: now(),
+      workspaceId, databaseId: database.id, id, title: text(title, 'title', 160), body: text(body, 'body', 6000, { required: false }), now: now(),
     })[0]);
   }
 

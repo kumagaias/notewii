@@ -29,7 +29,7 @@ const en = {
   status_blocked: 'blocked', status_failed: 'failed', status_pending: 'Pending', status_approved: 'approved', status_rejected: 'rejected',
   // Relate tools
   relatedNotes: 'Related notes', searchGraph: 'Search graph', relateStore: 'Relate store', searchGraphLabel: 'Search the Relate graph',
-  clickToEdit: 'Click to edit', searchPages: 'Search pages', recentPages: 'Recent pages', connectedPages: 'Connected pages', connectedVia: 'Connected to {title} · {how}', throughNode: 'through the {type} “{title}”', directLink: '{relation}', toNavigate: 'to move', toOpen: 'to open', searchLocal: 'Searches stay on this device', searchHint: 'Finds notes with the word and what they connect to', searchPlaceholder: 'Search notes and what they connect to', typeAWord: 'Type a word from a note.', noMatch: 'No note matches this search.',
+  clickToEdit: 'Click to edit', dbNew: 'New database “{title}”', dbChange: 'Changes to “{title}”', dbColumns: 'Columns', dbRows: '{count} rows to add', dbUpdates: '{count} rows to fill in', searchPages: 'Search pages', recentPages: 'Recent pages', connectedPages: 'Connected pages', connectedVia: 'Connected to {title} · {how}', throughNode: 'through the {type} “{title}”', directLink: '{relation}', toNavigate: 'to move', toOpen: 'to open', searchLocal: 'Searches stay on this device', searchHint: 'Finds notes with the word and what they connect to', searchPlaceholder: 'Search notes and what they connect to', typeAWord: 'Type a word from a note.', noMatch: 'No note matches this search.',
   searchFailed: 'Search failed: {error}', startingNote: 'Starting note',
   // Settings and setup
   language: 'Language', agentSection: 'Local agent', agentHint: 'Runs on this device with only Notewii\'s tools. It uses your own plan.',
@@ -98,7 +98,7 @@ const ja = {
   status_queued: '待機中', status_in_progress: '作業中', status_waiting_approval: '承認待ち', status_succeeded: '完了',
   status_blocked: '保留', status_failed: '失敗', status_pending: '承認待ち', status_approved: '承認', status_rejected: '却下',
   relatedNotes: '関連ノート', searchGraph: 'グラフ検索', relateStore: 'Relate ストア', searchGraphLabel: 'Relate グラフを検索',
-  clickToEdit: 'クリックして編集', searchPages: 'ページを検索', recentPages: '最近のページ', connectedPages: 'つながっているページ', connectedVia: '「{title}」とつながっています · {how}', throughNode: '{type}「{title}」経由', directLink: '{relation}', toNavigate: 'で移動', toOpen: 'で開く', searchLocal: '検索はこのデバイスの中だけで行います', searchHint: '言葉を含むノートと、そのつながりを探します', searchPlaceholder: 'ノートとそのつながりを検索', typeAWord: 'ノート内の言葉を入力してください。', noMatch: '一致するノートはありません。',
+  clickToEdit: 'クリックして編集', dbNew: '新しいデータベース「{title}」', dbChange: '「{title}」への変更', dbColumns: '列', dbRows: '{count} 行を追加', dbUpdates: '{count} 行の値を入力', searchPages: 'ページを検索', recentPages: '最近のページ', connectedPages: 'つながっているページ', connectedVia: '「{title}」とつながっています · {how}', throughNode: '{type}「{title}」経由', directLink: '{relation}', toNavigate: 'で移動', toOpen: 'で開く', searchLocal: '検索はこのデバイスの中だけで行います', searchHint: '言葉を含むノートと、そのつながりを探します', searchPlaceholder: 'ノートとそのつながりを検索', typeAWord: 'ノート内の言葉を入力してください。', noMatch: '一致するノートはありません。',
   searchFailed: '検索に失敗しました: {error}', startingNote: '起点のノート',
   language: '言語', agentSection: 'ローカルエージェント', agentHint: 'このデバイスで、Notewii のツールだけを使って動きます。利用枠はご自身のプランを使います。',
   autoApply: 'エージェントの変更を自動で反映', autoApplyHint: 'オフにすると、変更ごとに「承認待ち」で確認してから反映します。反映した変更は記録に残ります。',

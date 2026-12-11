@@ -127,6 +127,7 @@ Run `npm run dev -- --demo` (or `npx notewii --demo`) so the sample graph is loa
 4. Create a page with the page icon next to **Pages** and write `[[A review trail people can trust]]`. Pages are Markdown: click the text to edit, click away to see it formatted. The link becomes a `LINKS_TO` relationship and the page appears under the target's connected pages.
 5. Create a database with the table icon. Add rows, set a status, and link a row to a note in **Related notes**: that is a `RELATES_TO` edge, so the row and the note now show up in each other's connected pages.
 6. Choose Codex or Claude Code in the agent panel and send a message about the open note. The agent runs on this device with the page's connected context; its change is applied automatically (turn that off in Settings to approve each one).
+7. Open a database page and ask the agent, for example, to add a column and fill it in, or ask from any page to make a new database of something. The agent proposes the columns and rows (`propose_database_change`) and Notewii creates them.
 
 ## Reuse and AI disclosure
 

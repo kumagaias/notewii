@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { Database } from '@relate/relate';
 import { addKnowledge, connectionPath, graphGaps, noteHistory, noteImpact } from './graph-insights.mjs';
+import { createDatabaseProposals } from './database-proposals.mjs';
 import { createDatabaseStore, parseRowValues } from './database-store.mjs';
 import { noteContext, proposalCitations, searchContext as searchGraphContext, syncWikiLinks, validateCitations } from './graph-context.mjs';
 
@@ -144,6 +145,8 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
       ORDER BY CASE p.status WHEN 'pending' THEN 0 ELSE 1 END, p.createdAt DESC`);
     const citations = proposalCitations(run, proposals.filter((proposal) => proposal.status === 'pending'));
     for (const proposal of proposals) proposal.citations = citations.get(proposal.id) ?? [];
+    proposals.push(...databaseProposals.listProposals());
+    proposals.sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || String(b.createdAt).localeCompare(String(a.createdAt)));
     const nodes = run(`MATCH (n) RETURN n.id AS id, labels(n)[0] AS type,
       coalesce(n.title, n.name, n.summary, n.quote, n.result) AS title`);
     const relationships = run('MATCH (a)-[r]->(b) RETURN a.id AS sourceId, b.id AS targetId, type(r) AS type');
@@ -163,6 +166,7 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
   }
 
   const databases = createDatabaseStore({ run, inTransaction, now, workspaceId: WORKSPACE_ID });
+  const databaseProposals = createDatabaseProposals({ run, inTransaction, now, agentId: AGENT_ID, databases });
 
   function createNote({ title, body = '' }) {
     const cleanTitle = requiredText(title, 'title', 160);
@@ -249,18 +253,21 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     return createTask({ title: `Fill gap: ${match.title}`.slice(0, 160), prompt: prompts[gap](match.title), noteId: match.noteId });
   }
 
-  function createTask({ title, prompt, noteId }) {
+  /** A task is about one note or one database page; the agent gets that page and its context. */
+  function createTask({ title, prompt, noteId, databaseId }) {
     const cleanTitle = requiredText(title, 'title', 160);
     const cleanPrompt = requiredText(prompt, 'prompt', 2400);
-    const cleanNoteId = requiredText(noteId, 'noteId', 120);
+    if ((noteId === undefined) === (databaseId === undefined)) throw new TypeError('Give either noteId or databaseId.');
+    const cleanNoteId = requiredText(noteId ?? databaseId, noteId === undefined ? 'databaseId' : 'noteId', 120);
+    const label = noteId === undefined ? 'Database' : 'Note';
     const createdAt = now();
-    const row = rowOrNull(run(`MATCH (note:Note {id: $noteId})
+    const row = rowOrNull(run(`MATCH (note:${label} {id: $noteId})
       CREATE (task:Task {id: $id, title: $title, prompt: $prompt, status: 'queued', createdAt: $createdAt, updatedAt: $createdAt})
       CREATE (task)-[:NEEDS_CONTEXT]->(note)
       RETURN task.id AS id, task.title AS title, task.prompt AS prompt, task.status AS status, task.createdAt AS createdAt`, {
       id: randomUUID(), title: cleanTitle, prompt: cleanPrompt, noteId: cleanNoteId, createdAt,
     }));
-    if (!row) throw new Error('The selected note is unavailable.');
+    if (!row) throw new Error(`The selected ${label === 'Note' ? 'note' : 'database'} is unavailable.`);
     return row;
   }
 
@@ -270,15 +277,26 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     const row = rowOrNull(run(`MATCH (task:Task {status: 'queued'})
       WHERE $taskId IS NULL OR task.id = $taskId
       WITH task ORDER BY task.createdAt LIMIT 1
-      MATCH (task)-[:NEEDS_CONTEXT]->(note:Note)
+      MATCH (task)-[:NEEDS_CONTEXT]->(page) WHERE page:Note OR page:Database
       MATCH (agent:Agent {id: $agentId})
       SET task.status = 'in_progress', task.updatedAt = $now, agent.lastSeenAt = $now
       MERGE (task)-[:ASSIGNED_TO]->(agent)
       RETURN task.id AS id, task.title AS title, task.prompt AS prompt, task.status AS status,
-        note.id AS noteId, note.title AS noteTitle, note.body AS noteBody`, { agentId: AGENT_ID, now: timestamp, taskId: target }));
+        labels(page)[0] AS pageType, page.id AS pageId, page.title AS noteTitle, page.body AS noteBody`, { agentId: AGENT_ID, now: timestamp, taskId: target }));
     if (!row) return null;
+    const { pageType, pageId, ...task } = row;
+    const all = databases.listDatabases();
+    const existingDatabases = all.map((database) => ({ id: database.id, title: database.title }));
+    if (pageType === 'Database') {
+      // A database page: hand over its columns and rows so the agent can add or fill them in.
+      const database = all.find((item) => item.id === pageId);
+      const rows = run(`MATCH (:Database {id: $id})-[:HAS_ROW]->(n:Note) RETURN n.id AS id, n.title AS title, n.values AS values
+        ORDER BY n.createdAt LIMIT 100`, { id: pageId }).map((item) => ({ ...item, values: parseRowValues(item.values) }));
+      return { id: task.id, title: task.title, prompt: task.prompt, status: task.status,
+        database: { id: database.id, title: database.title, properties: database.properties, rows }, existingDatabases };
+    }
     // Hand the agent the note's graph neighbourhood so it can cite evidence without a keyword search.
-    return { ...row, context: noteContext(run, row.noteId)?.items ?? [] };
+    return { ...task, noteId: pageId, context: noteContext(run, pageId)?.items ?? [], existingDatabases };
   }
 
   function createProposal({ taskId, noteId, title, body, rationale, proposedTitle, citedNodeIds = [] }) {
@@ -348,8 +366,27 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     return row;
   }
 
+  function rejectProposal(proposalId, reason) {
+    const cleanReason = reason ? requiredText(reason, 'reason', 600) : 'Rejected by the reviewer.';
+    return inTransaction(() => {
+      const updated = rowOrNull(run(`MATCH (task:Task)-[:HAS_PROPOSAL]->(proposal:Proposal {id: $id, status: 'pending'})
+        SET proposal.status = 'rejected', proposal.decidedAt = $now, proposal.rejectionReason = $reason,
+          task.status = 'blocked', task.updatedAt = $now
+        CREATE (review:ReviewDecision {id: $reviewId, decision: 'rejected', reason: $reason, createdAt: $now})
+        CREATE (review)-[:REJECTS]->(proposal)
+        RETURN proposal.id AS id, proposal.status AS status, task.status AS taskStatus`, {
+        id: proposalId, reviewId: randomUUID(), now: now(), reason: cleanReason,
+      }));
+      if (!updated) throw new Error('This proposal is no longer awaiting review.');
+      return updated;
+    });
+  }
+
   function decideProposal(proposalId, decision, reason = '') {
     const cleanId = requiredText(proposalId, 'proposalId', 120);
+    const kind = rowOrNull(run('MATCH (p:Proposal {id: $id}) RETURN p.kind AS kind', { id: cleanId }))?.kind;
+    if (kind === 'database' && decision === 'approved') return databaseProposals.approve(cleanId);
+    if (kind === 'database' && decision === 'rejected') return rejectProposal(cleanId, reason);
     const timestamp = now();
     connection.begin();
     try {
@@ -419,5 +456,5 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     database.checkpoint();
   }
 
-  return { ...databases, nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
+  return { ...databases, proposeDatabaseChange: databaseProposals.propose, nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
 }

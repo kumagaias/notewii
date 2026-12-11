@@ -79,6 +79,31 @@ export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaul
     annotations: { readOnlyHint: false, destructiveHint: false },
   }, async (input) => textResult(await requestApi(apiUrl, '/api/agent/proposals', input)));
 
+  const property = z.object({
+    id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).describe('Stable id used as the key in row values, e.g. "country".'),
+    name: z.string().trim().min(1).max(60),
+    kind: z.enum(['text', 'select', 'date', 'checkbox', 'relation']),
+    options: z.array(z.string().trim().min(1).max(60)).max(30).optional().describe('Choices for a select column.'),
+  });
+  const values = z.record(z.string(), z.union([z.string(), z.boolean(), z.array(z.string()), z.null()]))
+    .describe('Keyed by property id. text: string, select: one of its options, date: YYYY-MM-DD, checkbox: true/false, relation: list of note ids.');
+  server.registerTool('propose_database_change', {
+    title: 'Propose a database change',
+    description: 'Create a pending proposal to create a page database (a table of rows with typed columns) or to change an existing one: add columns, add rows, or fill in row values. Give newDatabase to create one, or databaseId to change one. Every row is also a page. Like note proposals, this never edits anything itself; Notewii applies it after approval.',
+    inputSchema: {
+      taskId: z.string().min(1).max(120),
+      title: z.string().trim().min(1).max(160).describe('Short summary of the change, shown to the person.'),
+      rationale: z.string().trim().min(1).max(1200),
+      newDatabase: z.object({ title: z.string().trim().min(1).max(160), properties: z.array(property).max(20) }).optional()
+        .describe('Create a new database with these columns. The row title is always the first column; do not add it as a property.'),
+      databaseId: z.string().min(1).max(120).optional().describe('Change this existing database instead.'),
+      addProperties: z.array(property).max(20).optional().describe('New columns for an existing database.'),
+      addRows: z.array(z.object({ title: z.string().trim().min(1).max(160), body: z.string().max(6000).optional().describe('Optional Markdown page text for the row.'), values: values.optional() })).max(100).optional(),
+      updateRows: z.array(z.object({ noteId: z.string().min(1).max(120), values })).max(100).optional().describe('Set values on existing rows of databaseId.'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  }, async (input) => textResult(await requestApi(apiUrl, '/api/agent/database-proposals', input)));
+
   server.registerTool('record_task_result', {
     title: 'Record task result',
     description: 'Record a bounded task outcome and checks in the local graph. This does not approve or apply a note proposal.',

@@ -309,3 +309,9 @@ h1, h2, h3 { color: var(--ink); font-weight: 750; }
 }
 @media (hover: none) { .db-row-title .icon-button { opacity: 1; } }
 .search-input-row input:focus-visible { outline: 0 !important; }
+
+.proposal-db { display: grid; gap: 6px; margin: 4px 0 14px; color: var(--body); font-size: 14px; }
+.proposal-db p { margin: 0; }
+.proposal-db-rows { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.proposal-db-rows li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; border-bottom: 1px solid var(--line); padding: 5px 0; }
+.proposal-db-rows span { color: var(--muted); font-size: 13px; }

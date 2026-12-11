@@ -1,3 +1,9 @@
+# Review addendum — agent database changes (December 12, 2026)
+
+- New MCP tool `propose_database_change` (agent route `POST /api/agent/database-proposals`). It only stores a pending `(:Proposal {kind: 'database'})`; like note proposals, the app applies it on approval or by auto-apply.
+- Input is bounded and validated twice, at proposal time and again just before applying: at most 20 columns, 30 select options, 100 added rows and 100 updated rows; values are checked against the column kind; updated rows must belong to the database. Nothing is deleted by this tool.
+- Tasks can target a database page (`databaseId`). The agent then receives that database's columns and up to 100 rows, plus the list of database titles.
+
 # Review addendum — auto-apply and the queue (December 12, 2026)
 
 - **Auto-apply** (on by default, Settings → Local agent): when a run started by Notewii ends, the app approves the pending proposals of *that run's task* through the normal approval path. That path checks the revision and records a `ReviewDecision` with the reason "Applied automatically". Proposals from your own MCP sessions are never auto-applied.

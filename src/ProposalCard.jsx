@@ -2,8 +2,32 @@ import { TriangleAlert } from 'lucide-react';
 import { ImpactPreview, useTypeName } from './Insights.jsx';
 import { useT } from './i18n.js';
 
+/** A proposed database change: what will be created, added or filled in. */
+function DatabaseChange({ proposal }) {
+  const t = useT();
+  const change = proposal.changes;
+  const columns = change.newDatabase?.properties ?? change.addProperties ?? [];
+  const rows = change.addRows ?? [];
+  return <div className="proposal-db">
+    <p className="proposal-note">{change.newDatabase ? t('dbNew', { title: change.newDatabase.title }) : t('dbChange', { title: proposal.databaseTitle ?? '' })}</p>
+    {columns.length > 0 && <p>{t('dbColumns')}: {columns.map((column) => column.name).join(', ')}</p>}
+    {rows.length > 0 && <><p>{t('dbRows', { count: rows.length })}</p>
+      <ul className="proposal-db-rows">{rows.slice(0, 12).map((row, index) => <li key={index}><strong>{row.title}</strong>
+        {Object.values(row.values ?? {}).filter((value) => typeof value === 'string').slice(0, 3).map((value, n) => <span key={n}>{value}</span>)}</li>)}</ul></>}
+    {(change.updateRows ?? []).length > 0 && <p>{t('dbUpdates', { count: change.updateRows.length })}</p>}
+  </div>;
+}
+
 export function ProposalCard({ proposal, note, onDecide, version }) {
   const t = useT();
+  if (proposal.kind === 'database') {
+    return <article className="proposal-card">
+      <header className="proposal-head"><div><h2>{proposal.title}</h2></div></header>
+      <DatabaseChange proposal={proposal} />
+      <div className="proposal-why"><h3>{t('whyChange')}</h3><p>{proposal.rationale}</p></div>
+      <div className="proposal-actions"><button className="secondary-button" type="button" onClick={() => onDecide(proposal, 'reject')}>{t('reject')}</button><button className="primary-button" type="button" onClick={() => onDecide(proposal, 'approve')}>{t('approve')}</button></div>
+    </article>;
+  }
   const typeName = useTypeName();
   const citations = proposal.citations ?? [];
   const titleChanges = proposal.proposedTitle && note && proposal.proposedTitle !== note.title;

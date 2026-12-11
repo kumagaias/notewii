@@ -215,11 +215,16 @@ export default function App() {
     if (next) { setRunner(next); setSetupDismissed(true); }
   }
 
-  // A chat message becomes a queued task for the open note, then the chosen local agent starts on it.
+  // The page the chat is about: the open note, or the open database page.
+  const chatPage = current?.kind === 'database' ? { databaseId: current.database.id, title: current.database.title }
+      : activeNote ? { noteId: activeNote.id, title: activeNote.title } : null;
+
+  // A chat message becomes a queued task for the open page, then the chosen local agent starts on it.
   async function sendMessage(message) {
-    if (!activeNote) return false;
+    if (!chatPage) return false;
+    const { title, ...target } = chatPage;
     const started = await run(async () => {
-      const { task } = await api('/api/tasks', { method: 'POST', body: { title: message.slice(0, 160), prompt: message, noteId: activeNote.id } });
+      const { task } = await api('/api/tasks', { method: 'POST', body: { title: message.slice(0, 160), prompt: message, ...target } });
       // While the agent is busy the message waits in the queue; the next run picks it up.
       if (runner?.run.state === 'running') return runner;
       return api('/api/runner/runs', { method: 'POST', body: { taskId: task.id } });
@@ -314,7 +319,7 @@ export default function App() {
         </div>
       </main>
 
-      {panelOpen && <div className="panel-slot" inert={modalOpen}><AgentPanel runner={runner} tasks={snapshot?.tasks} note={activeNote} onSend={sendMessage} onStop={() => void run(() => api('/api/runner/stop', { method: 'POST', body: {} }).then(setRunner))} onChooseAgent={(agent) => void chooseAgent(agent)} onOpenSettings={() => setSettingsOpen(true)} onClose={() => setPanelOpen(false)} /></div>}
+      {panelOpen && <div className="panel-slot" inert={modalOpen}><AgentPanel runner={runner} tasks={snapshot?.tasks} note={chatPage} onSend={sendMessage} onStop={() => void run(() => api('/api/runner/stop', { method: 'POST', body: {} }).then(setRunner))} onChooseAgent={(agent) => void chooseAgent(agent)} onOpenSettings={() => setSettingsOpen(true)} onClose={() => setPanelOpen(false)} /></div>}
       {searchOpen && <SearchDialog api={api} notes={notes} version={graphVersion} onOpenNote={(id) => open({ kind: 'note', id })} onClose={() => setSearchOpen(false)} />}
       {settingsOpen && <SettingsDialog runner={runner} runnerError={runnerError} onChoose={(agent) => void chooseAgent(agent)} onAutoApply={(autoApply) => void run(() => api('/api/runner/settings', { method: 'POST', body: { autoApply } }).then(setRunner))} onLocale={setLocale} onCopyHandoff={() => void copyHandoff()} onClose={() => setSettingsOpen(false)} />}
       {showSetup && !settingsOpen && <AgentSetupModal runner={runner} onChoose={(agent) => void chooseAgent(agent)} onDismiss={dismissSetup} />}
