@@ -224,6 +224,8 @@ export default function App() {
     if (!activeNote) return false;
     const started = await run(async () => {
       const { task } = await api('/api/tasks', { method: 'POST', body: { title: message.slice(0, 160), prompt: message, noteId: activeNote.id } });
+      // While the agent is busy the message waits in the queue; the next run picks it up.
+      if (runner?.run.state === 'running') return runner;
       return api('/api/runner/runs', { method: 'POST', body: { taskId: task.id } });
     });
     if (started) setRunner(started);
@@ -326,7 +328,7 @@ export default function App() {
       {panelOpen && <div className="panel-slot" inert={modalOpen}><AgentPanel runner={runner} tasks={snapshot?.tasks} note={activeNote} onSend={sendMessage} onStop={() => void run(() => api('/api/runner/stop', { method: 'POST', body: {} }).then(setRunner))} onChooseAgent={(agent) => void chooseAgent(agent)} onOpenSettings={() => setSettingsOpen(true)} onClose={() => setPanelOpen(false)} /></div>}
       {relateOpen && <RelatePanel api={api} note={activeNote} notes={notes} noteContext={noteContext} gaps={gaps} gapsError={gapsError} gapPending={gapPending} version={graphVersion}
         onAskAgent={(gap, targetId) => void askAgentForGap(gap, targetId)} onOpenNote={(id) => open({ kind: 'note', id })} onAdded={() => void refresh()} onClose={() => setRelateOpen(false)} />}
-      {settingsOpen && <SettingsDialog runner={runner} runnerError={runnerError} onChoose={(agent) => void chooseAgent(agent)} onLocale={setLocale} onCopyHandoff={() => void copyHandoff()} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsDialog runner={runner} runnerError={runnerError} onChoose={(agent) => void chooseAgent(agent)} onAutoApply={(autoApply) => void run(() => api('/api/runner/settings', { method: 'POST', body: { autoApply } }).then(setRunner))} onLocale={setLocale} onCopyHandoff={() => void copyHandoff()} onClose={() => setSettingsOpen(false)} />}
       {showSetup && !settingsOpen && <AgentSetupModal runner={runner} onChoose={(agent) => void chooseAgent(agent)} onDismiss={dismissSetup} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>

@@ -140,7 +140,8 @@ export async function handleApiRequest(store, request, response, { logger = cons
       } else if (runner && method === 'GET' && pathname === '/api/runner') {
         result = runner.status();
       } else if (runner && method === 'POST' && pathname === '/api/runner/settings') {
-        result = runner.setAgent((await readJson(request)).agent);
+        const body = await readJson(request);
+        result = typeof body.autoApply === 'boolean' && body.agent === undefined ? runner.setAutoApply(body.autoApply) : runner.setAgent(body.agent);
       } else if (runner && method === 'POST' && pathname === '/api/runner/runs') {
         const { taskId } = await readJson(request);
         result = runner.start({ apiUrl: `http://127.0.0.1:${apiPort}`, taskId });

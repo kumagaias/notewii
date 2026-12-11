@@ -21,6 +21,34 @@ export function hasQueuedTask(store, taskId = null) {
   return store.snapshot().tasks.some((task) => task.status === 'queued' && (!taskId || task.id === taskId));
 }
 
+const MAX_CHAINED_RUNS = 20;
+
+/**
+ * The runner for a workspace. When a run ends: with auto-apply on, approve that task's proposals; after a
+ * successful run, start the next queued task, so messages sent while the agent works run in order.
+ */
+export function createWorkspaceRunner({ store, settingsPath, logger = console, env = process.env, ...options }) {
+  let chained = 0;
+  const runner = createAgentRunner({
+    settingsPath,
+    env,
+    hasQueuedTask: (taskId) => hasQueuedTask(store, taskId),
+    onFinish: ({ taskId, state, apiUrl }) => {
+      if (taskId && runner.status().autoApply) {
+        for (const proposalId of store.pendingProposalIds(taskId)) {
+          try { store.decideProposal(proposalId, 'approved', 'Applied automatically (auto-apply is on).'); } catch (error) { logger.error?.(`auto-apply skipped: ${error.message}`); }
+        }
+      }
+      const next = state === 'succeeded' ? store.nextQueuedTaskId() : null;
+      if (!next || chained >= MAX_CHAINED_RUNS) { chained = 0; return; }
+      chained += 1;
+      try { runner.start({ apiUrl, taskId: next }); } catch (error) { chained = 0; logger.error?.(`next task not started: ${error.message}`); }
+    },
+    ...options,
+  });
+  return runner;
+}
+
 /**
  * Single-process app: one Relate writer, the API and the built UI on one loopback port.
  * A normal start opens the person's own workspace (empty at first). `demo` opens a disposable copy of the
@@ -39,7 +67,7 @@ export function startApp({ projectRoot, env = process.env, logger = console, dem
     databasePath = prepareDatabasePath({ projectRoot, includeSeed: false });
   }
   const store = openGraphStore({ databasePath, seed: demo });
-  const runner = createAgentRunner({ settingsPath: agentSettingsPath(databasePath), hasQueuedTask: (taskId) => hasQueuedTask(store, taskId) });
+  const runner = createWorkspaceRunner({ store, settingsPath: agentSettingsPath(databasePath), logger, env });
   const server = createHttpApi(store, { port, staticIndex, logger, runner, demo });
   server.on('listening', () => {
     logger.log(`Notewii Local is running at http://127.0.0.1:${server.address().port}`);

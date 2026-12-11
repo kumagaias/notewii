@@ -255,6 +255,11 @@ button.related-title:hover { color: var(--accent-dark); text-decoration: underli
 .segmented-control { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .segmented-control button { min-height: 34px; border: 0; border-radius: 7px; padding: 5px 11px; background: transparent; color: var(--muted); font-size: 14px; }
 .segmented-control .selected { background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+.settings-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 14px; }
+.settings-check input { width: 17px; height: 17px; margin-top: 2px; accent-color: var(--accent); }
+.settings-check small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.ai-composer-actions { display: flex; align-items: center; gap: 6px; }
+.stop-button { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--panel); color: var(--ink); }
 .settings-code { display: block; max-width: 100%; overflow-x: auto; border-radius: 8px; padding: 8px 10px; background: var(--sidebar); font: 12px/1.5 var(--mono); white-space: nowrap; }
 
 /* Database */

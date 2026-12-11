@@ -2,8 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { prepareDatabasePath } from './database-path.mjs';
 import { openGraphStore } from './graph-store.mjs';
 import { createHttpApi } from './http-api.mjs';
-import { createAgentRunner } from './agent-runner.mjs';
-import { agentSettingsPath, hasQueuedTask } from './app.mjs';
+import { agentSettingsPath, createWorkspaceRunner } from './app.mjs';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const demoMode = process.env.NOTEWII_DEMO_MODE === '1';
@@ -18,7 +17,7 @@ if (!Number.isInteger(appPort) || appPort < 1 || appPort > 65535) {
 }
 
 const store = openGraphStore({ databasePath, seed: demoMode });
-const runner = createAgentRunner({ settingsPath: agentSettingsPath(databasePath), hasQueuedTask: (taskId) => hasQueuedTask(store, taskId) });
+const runner = createWorkspaceRunner({ store, settingsPath: agentSettingsPath(databasePath) });
 const server = createHttpApi(store, { port: requestedPort, appPort, runner, demo: demoMode });
 server.on('listening', () => {
   const address = server.address();

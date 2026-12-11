@@ -408,6 +408,9 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     }
   }
 
+  const nextQueuedTaskId = () => rowOrNull(run("MATCH (task:Task {status: 'queued'}) RETURN task.id AS id ORDER BY task.createdAt LIMIT 1"))?.id ?? null;
+  const pendingProposalIds = (taskId) => run("MATCH (:Task {id: $taskId})-[:HAS_PROPOSAL]->(p:Proposal {status: 'pending'}) RETURN p.id AS id", { taskId }).map((row) => row.id);
+
   function markAgentSeen() {
     run('MATCH (agent:Agent {id: $id}) SET agent.lastSeenAt = $now RETURN agent.id AS id', { id: AGENT_ID, now: now() });
   }
@@ -416,5 +419,5 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     database.checkpoint();
   }
 
-  return { ...databases, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
+  return { ...databases, nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
 }

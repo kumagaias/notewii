@@ -1,3 +1,10 @@
+# Review addendum — auto-apply and the queue (December 12, 2026)
+
+- **Auto-apply** (on by default, Settings → Local agent): when a run started by Notewii ends, the app approves the pending proposals of *that run's task* through the normal approval path. That path checks the revision and records a `ReviewDecision` with the reason "Applied automatically". Proposals from your own MCP sessions are never auto-applied.
+- **Who can change it:** only the app. `POST /api/runner/settings` is a human route that needs the app Origin. The setting is stored with the agent choice in `notewii-settings.json` (0600). The MCP tools cannot reach it.
+- **Risk accepted by the person:** with auto-apply on, a prompt planted in a connected note could make the agent rewrite the open note without review. Bounds: notes only, one note per task, the revision guard, and a recorded history. Turn auto-apply off for untrusted content.
+- **Queue:** after a successful run, the next queued task starts automatically, at most 20 runs in a row. A failed or stopped run ends the chain.
+
 # Review addendum — page databases (December 11, 2026)
 
 Scope: `server/database-store.mjs`, the `/api/databases` routes and `src/DatabaseView.jsx`.

@@ -14,7 +14,7 @@ export function runPrompt(taskId) {
   const claim = taskId ? `Call get_next_task once with taskId "${taskId}" to claim that task;` : 'Call get_next_task once to claim the next queued task;';
   return RUN_PROMPT.replace('Call get_next_task once to claim the next queued task;', claim);
 }
-export const RUN_PROMPT = 'Use only the notewii MCP tools. Call get_next_task once to claim the next queued task; it includes the note and its connected Relate context. Use get_note_context or search_connected_context if you need more. Propose one concise note update with propose_note_update, citing the ids of the decisions, evidence or checks that support it (citedNodeIds) and explaining the rationale. Then record the outcome with record_task_result. Do not edit files or run commands. A person approves or rejects the proposal in Notewii.';
+export const RUN_PROMPT = 'Use only the notewii MCP tools. Call get_next_task once to claim the next queued task; it includes the person\'s message, the note and its connected Relate context. Use get_note_context or search_connected_context if you need more. If the message asks you to change, add to or rewrite the note, propose one concise note update with propose_note_update, citing the ids of the decisions, evidence or checks that support it (citedNodeIds) and explaining the rationale. If it is a question or anything else, do not propose a change: answer it. Then record the outcome with record_task_result. Do not edit files or run commands. Your final message is shown to the person in Notewii as your reply: write it in the language of their message, plainly, and do not mention tool names or ids.';
 
 const codexDisabledFeatures = ['plugins', 'apps', 'browser_use', 'browser_use_external', 'computer_use', 'in_app_browser', 'multi_agent', 'image_generation'];
 const settingValues = new Set([...Object.keys(AGENTS), 'off']);
@@ -86,18 +86,22 @@ export function buildAgentCommand(agent, { executable, nodePath, mcpScript, apiU
   throw new TypeError('Unknown agent.');
 }
 
-export function readAgentSetting(settingsPath) {
+function readSettings(settingsPath) {
   try {
-    const value = JSON.parse(readFileSync(settingsPath, 'utf8'))?.agent;
-    return settingValues.has(value) ? value : null;
+    const value = JSON.parse(readFileSync(settingsPath, 'utf8'));
+    return { agent: settingValues.has(value?.agent) ? value.agent : null, autoApply: value?.autoApply !== false };
   } catch {
-    return null;
+    return { agent: null, autoApply: true };
   }
 }
 
-function writeAgentSetting(settingsPath, agent) {
+export function readAgentSetting(settingsPath) {
+  return readSettings(settingsPath).agent;
+}
+
+function writeSettings(settingsPath, patch) {
   const temporary = `${settingsPath}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ agent }, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(temporary, `${JSON.stringify({ ...readSettings(settingsPath), ...patch }, null, 2)}\n`, { mode: 0o600 });
   if (process.platform !== 'win32') chmodSync(temporary, 0o600);
   renameSync(temporary, settingsPath);
 }
@@ -126,6 +130,7 @@ export function createAgentRunner({
   locate = (name) => findExecutable(name, { pathEnv: env.PATH ?? '' }),
   timeoutMs = 10 * 60_000,
   killGraceMs = 5000,
+  onFinish = () => {},
 } = {}) {
   const supported = platform !== 'win32';
   // `output` is the agent's reply (stdout) plus Notewii's own notes; `log` is its progress on stderr.
@@ -139,12 +144,20 @@ export function createAgentRunner({
 
   function status() {
     const { state, agent, startedAt, finishedAt, exitCode, output, log } = run;
-    return { supported, setting: readAgentSetting(settingsPath), available: available(), run: { state, agent, startedAt, finishedAt, exitCode, output, log } };
+    const settings = readSettings(settingsPath);
+    return { supported, setting: settings.agent, autoApply: settings.autoApply, available: available(), run: { state, agent, startedAt, finishedAt, exitCode, output, log } };
   }
 
   function setAgent(agent) {
     if (!settingValues.has(agent)) throw new TypeError('agent must be codex, claude or off.');
-    writeAgentSetting(settingsPath, agent);
+    writeSettings(settingsPath, { agent });
+    return status();
+  }
+
+  /** Only the person in the app turns this on; it approves the agent's proposals when its run ends. */
+  function setAutoApply(autoApply) {
+    if (typeof autoApply !== 'boolean') throw new TypeError('autoApply must be true or false.');
+    writeSettings(settingsPath, { autoApply });
     return status();
   }
 
@@ -185,6 +198,7 @@ export function createAgentRunner({
       child = null;
       rmSync(workDir, { recursive: true, force: true });
       run = { ...run, state, exitCode, finishedAt: new Date().toISOString(), output: note ? appendOutput(run.output, `\n${note}\n`) : run.output };
+      setImmediate(() => onFinish({ taskId, state, apiUrl }));
     };
 
     child = spawnImpl(command, args, { cwd: workDir, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true, shell: false });
@@ -216,5 +230,5 @@ export function createAgentRunner({
     if (run.state === 'running') terminate(child, 'SIGTERM');
   }
 
-  return { status, setAgent, start, stop, shutdown };
+  return { status, setAgent, setAutoApply, start, stop, shutdown };
 }

@@ -64,14 +64,14 @@ Demo mode opens a fresh copy of the fictional graph from `data/notewii.rl` in a 
 
 ## Let Notewii start your agent
 
-On first launch, Notewii asks whether it may start a local coding agent. Choose **Codex** or **Claude Code** (whichever is installed on your `PATH`), or **Not now**. You can change this later in **Settings** (bottom left). Type a message about the open note in the agent panel and send it: the message becomes a task for that note, Notewii starts the agent on this device for that task, and its proposal appears in **Needs your approval**. Earlier messages are under **Queue** above the message box.
+On first launch, Notewii asks whether it may start a local coding agent. Choose **Codex** or **Claude Code** (whichever is installed on your `PATH`), or **Not now**. You can change this later in **Settings** (bottom left). Type a message about the open note in the agent panel and send it: the message becomes a task for that note and Notewii starts the agent on this device for that task. A question gets an answer in the panel. A request to change the note becomes an edit that is applied automatically and recorded; turn off **Apply the agent's changes automatically** in Settings to review each one in **Needs your approval** first. Messages sent while the agent works wait under **Queue** and run next.
 
 Each run is limited:
 
 - Notewii uses a fixed command line. Nothing you type in the browser is passed as an argument, and no shell is used.
 - The agent runs in an empty temporary folder that is removed afterwards. It may run for up to 10 minutes, one run at a time, and you can stop it.
 - The only MCP server it gets is Notewii's. Claude Code runs with no built-in tools (`--tools ""`, `--strict-mcp-config`, `--permission-mode dontAsk`). Codex runs `exec` in the read-only sandbox with `--ignore-user-config`, and plugins, apps, browser use, computer use, sub-agents, image generation and web search turned off. Its own sign-in is still used.
-- The agent can only propose. Approval stays in the app.
+- The agent can only propose through the Notewii tools. Only the app applies a proposal: automatically when you leave auto-apply on (the default), or when you approve it. The agent cannot change that setting, and every applied change keeps its review record.
 - The agent uses your own sign-in and model provider. A run may count against your plan or bill your account. Starting agents from Notewii is not available on Windows yet; connect through MCP instead.
 
 ## Connect your own agent session
