@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { validateProperties, validateValue } from './database-store.mjs';
+import { assertProposalBudget } from './page-proposals.mjs';
 
 // An agent's proposed change to a page database: create one, add columns, add rows or fill in
 // row values. Like a note proposal it is stored as a pending (:Proposal {kind: 'database'}) and
@@ -82,11 +83,23 @@ export function createDatabaseProposals({ run, inTransaction, now, agentId, data
     return database;
   }
 
+  /** The claimed task and the page it was sent from: {status, pageType, pageId}. */
   function claimedTask(taskId) {
-    const task = run('MATCH (task:Task {id: $taskId}) RETURN task.status AS status', { taskId })[0];
+    const task = run(`MATCH (task:Task {id: $taskId}) OPTIONAL MATCH (task)-[:NEEDS_CONTEXT]->(page)
+      RETURN task.status AS status, labels(page)[0] AS pageType, page.id AS pageId`, { taskId })[0];
     if (!task) throw new Error('The task is unavailable.');
     if (!['in_progress', 'waiting_approval'].includes(task.status)) {
       throw Object.assign(new Error('Claim this task with get_next_task before proposing a change.'), { status: 409 });
+    }
+    return task;
+  }
+
+  // A task may change only the page the person sent it from. From a database page that is that
+  // database; from a note it can create a new database but not change an existing one. So text
+  // planted in some other page cannot steer the agent into editing a database nobody opened.
+  function checkScope(task, clean) {
+    if (clean.databaseId && !(task.pageType === 'Database' && task.pageId === clean.databaseId)) {
+      throw Object.assign(new Error('This task can change only the database it was sent from. Open that database and ask there.'), { status: 403 });
     }
   }
 
@@ -95,7 +108,8 @@ export function createDatabaseProposals({ run, inTransaction, now, agentId, data
     const cleanTitle = text(title, 'title', 160);
     const cleanRationale = text(rationale, 'rationale', 1200);
     const clean = validateDatabaseChange(change, readDatabase);
-    claimedTask(cleanTaskId);
+    checkScope(claimedTask(cleanTaskId), clean);
+    assertProposalBudget(run, cleanTaskId);
     const id = randomUUID();
     const timestamp = now();
     return inTransaction(() => {
@@ -119,9 +133,12 @@ export function createDatabaseProposals({ run, inTransaction, now, agentId, data
 
   function applyApproved(proposalId) {
     const proposal = run(`MATCH (task:Task)-[:HAS_PROPOSAL]->(p:Proposal {id: $id, kind: 'database'})
-      RETURN p.status AS status, p.changes AS changes`, { id: proposalId })[0];
+      RETURN task.id AS taskId, p.status AS status, p.changes AS changes`, { id: proposalId })[0];
     if (!proposal || proposal.status !== 'pending') throw new Error('This proposal is no longer awaiting review.');
     const change = validateDatabaseChange(JSON.parse(proposal.changes), readDatabase);
+    const task = run(`MATCH (task:Task {id: $taskId}) OPTIONAL MATCH (task)-[:NEEDS_CONTEXT]->(page)
+      RETURN labels(page)[0] AS pageType, page.id AS pageId`, { taskId: proposal.taskId })[0];
+    checkScope(task, change);
     let database;
     if (change.newDatabase) {
       database = databases.createDatabase({ title: change.newDatabase.title });

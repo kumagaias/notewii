@@ -1,6 +1,7 @@
 import { TriangleAlert } from 'lucide-react';
 import { ImpactPreview, useTypeName } from './Insights.jsx';
 import { useT } from './i18n.js';
+import { Markdown } from './Markdown.jsx';
 
 /** A proposed database change: what will be created, added or filled in. */
 function DatabaseChange({ proposal }) {
@@ -20,10 +21,13 @@ function DatabaseChange({ proposal }) {
 
 export function ProposalCard({ proposal, note, onDecide, version }) {
   const t = useT();
-  if (proposal.kind === 'database') {
+  if (proposal.kind === 'database' || proposal.kind === 'page') {
     return <article className="proposal-card">
       <header className="proposal-head"><div><h2>{proposal.title}</h2></div></header>
-      <DatabaseChange proposal={proposal} />
+      {proposal.kind === 'database' ? <DatabaseChange proposal={proposal} /> : <div className="proposal-db">
+        <p className="proposal-note">{t(proposal.changes.parentId ? 'newSubpage' : 'newPage', { title: proposal.changes.title })}</p>
+        <div className="proposal-new"><Markdown text={proposal.changes.body || ''} /></div>
+      </div>}
       <div className="proposal-why"><h3>{t('whyChange')}</h3><p>{proposal.rationale}</p></div>
       <div className="proposal-actions"><button className="secondary-button" type="button" onClick={() => onDecide(proposal, 'reject')}>{t('reject')}</button><button className="primary-button" type="button" onClick={() => onDecide(proposal, 'approve')}>{t('approve')}</button></div>
     </article>;

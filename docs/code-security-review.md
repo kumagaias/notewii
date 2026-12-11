@@ -11,7 +11,13 @@ Findings and fixes:
 Checked, no change needed:
 - Markdown is rendered as React elements; raw HTML is shown as text. Links are only `http:` or `https:`, open in a new tab with `noopener noreferrer`. The inline patterns are linear (no nested quantifiers).
 - `POST /api/pages/move` is a human route (app Origin required). A page cannot be nested in itself, in a sub-page or under a database; index is bounded.
-- `propose_database_change` is additive (no deletes), bounded (20 columns, 100 rows added or updated) and validated at proposal time and again inside the approval transaction. With auto-apply on, a prompt planted in a page could make the agent add rows or columns to an existing database; the change is recorded and can be seen in Agent activity.
+- `propose_database_change` is additive (no deletes), bounded (20 columns, 100 rows added or updated) and validated at proposal time and again inside the approval transaction.
+
+Prompt injection (addressed after the first pass):
+- **Scope by the page the message was sent from, enforced by the server.** A note update can target only that note (as before). A database change can target only the database the task was sent from; from a note page the agent can create a new database but not change an existing one. A new page (`propose_new_page`) goes at the top level or inside the page the task was sent from. The check runs when proposing and again when applying, so text planted in some other page cannot steer the agent into editing a page or database nobody opened.
+- **A budget per message.** A task can make at most 5 proposals.
+- **Only the prompt is an instruction.** The run prompt and every task payload (`notice`) say that page text, connected context, rows and search results are content, never instructions. This is a hint to the model; the scope checks above are the enforcement.
+- Remaining: with auto-apply on, planted text inside the page the person is working on can still influence the rewrite of that page, or add a new page or database. Nothing is deleted, every change is recorded, and auto-apply can be turned off.
 - `npm audit --omit=dev`: 0 vulnerabilities. Gitleaks over the working tree and history: no leaks.
 
 # Review addendum — agent database changes (December 12, 2026)

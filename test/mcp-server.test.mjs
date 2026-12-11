@@ -43,7 +43,7 @@ test('MCP exposes scoped graph tools and leaves note changes pending approval', 
 
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map((tool) => tool.name).sort(), [
-    'get_next_task', 'get_note_context', 'propose_database_change', 'propose_note_update', 'record_task_result', 'search_connected_context',
+    'get_next_task', 'get_note_context', 'propose_database_change', 'propose_new_page', 'propose_note_update', 'record_task_result', 'search_connected_context',
   ]);
 
   const next = await client.callTool({ name: 'get_next_task', arguments: {} });

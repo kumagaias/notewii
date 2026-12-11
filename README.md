@@ -130,6 +130,7 @@ Run `npm run dev -- --demo` (or `npx notewii --demo`) so the sample graph is loa
 6. Choose Codex or Claude Code in the agent panel and send a message about the open note. The agent runs on this device with the page's connected context; its change is applied automatically (turn that off in Settings to approve each one).
 7. Open a database page and ask the agent, for example, to add a column and fill it in, or ask from any page to make a new database of something. The agent proposes the columns and rows (`propose_database_change`) and Notewii creates them.
 
+8. Ask for a new page, for example “make a packing list as a page inside this one”: the agent proposes a new page (`propose_new_page`). What it does follows the message: a question gets an answer; a change, a new page or a database becomes a change it is allowed to make only on the page you sent it from.
 ## Reuse and AI disclosure
 
 This hackathon project reuses the author's Notewii name, icon, visual language and privacy-first notebook direction, then adapts the interface and adds a new local Relate graph and MCP review workflow. The earlier Notewii app and its source are licensed under Apache-2.0; this repository retains that license. Tailagent's local-agent coordination concept informed the product direction, but no Tailagent source code is included. OpenAI Codex assisted with implementation and documentation; the author is responsible for the code, licenses and submission.

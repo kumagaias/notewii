@@ -41,7 +41,7 @@ function textResult(value) {
 }
 
 export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaultApiUrl } = {}) {
-  const server = new McpServer({ name: 'notewii-local', version: '0.1.5' });
+  const server = new McpServer({ name: 'notewii-local', version: '0.1.6' });
 
   server.registerTool('get_next_task', {
     title: 'Get the next Notewii task',
@@ -89,7 +89,7 @@ export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaul
     .describe('Keyed by property id. text: string, select: one of its options, date: YYYY-MM-DD, checkbox: true/false, relation: list of note ids.');
   server.registerTool('propose_database_change', {
     title: 'Propose a database change',
-    description: 'Create a pending proposal to create a page database (a table of rows with typed columns) or to change an existing one: add columns, add rows, or fill in row values. Give newDatabase to create one, or databaseId to change one. Every row is also a page. Like note proposals, this never edits anything itself; Notewii applies it after approval.',
+    description: 'Create a pending proposal to create a page database (a table of rows with typed columns) or to change an existing one: add columns, add rows, or fill in row values. Give newDatabase to create one, or databaseId to change the database the task was sent from (only that one; Notewii refuses others). Every row is also a page. Like note proposals, this never edits anything itself; Notewii applies it after approval.',
     inputSchema: {
       taskId: z.string().min(1).max(120),
       title: z.string().trim().min(1).max(160).describe('Short summary of the change, shown to the person.'),
@@ -103,6 +103,20 @@ export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaul
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
   }, async (input) => textResult(await requestApi(apiUrl, '/api/agent/database-proposals', input)));
+
+  server.registerTool('propose_new_page', {
+    title: 'Propose a new page',
+    description: 'Create a pending proposal for a new page with a Markdown body, at the top level or as a sub-page of the page the task was sent from. Use it when the person asks for a new or separate page. It never changes an existing page; Notewii creates the page after approval.',
+    inputSchema: {
+      taskId: z.string().min(1).max(120),
+      title: z.string().trim().min(1).max(160).describe('Short summary of the change, shown to the person.'),
+      rationale: z.string().trim().min(1).max(1200),
+      pageTitle: z.string().trim().min(1).max(160),
+      body: z.string().max(12000).optional().describe('Markdown. Do not repeat the page title as a heading.'),
+      asSubpage: z.boolean().optional().describe('Put the new page inside the page the task was sent from.'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  }, async (input) => textResult(await requestApi(apiUrl, '/api/agent/page-proposals', input)));
 
   server.registerTool('record_task_result', {
     title: 'Record task result',
