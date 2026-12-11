@@ -41,7 +41,7 @@ function textResult(value) {
 }
 
 export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaultApiUrl } = {}) {
-  const server = new McpServer({ name: 'notewii-local', version: '0.1.3' });
+  const server = new McpServer({ name: 'notewii-local', version: '0.1.4' });
 
   server.registerTool('get_next_task', {
     title: 'Get the next Notewii task',
