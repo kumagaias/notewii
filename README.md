@@ -22,11 +22,12 @@ In a document store these become application-side joins. In SQL they become recu
 
 | Feature | Graph work in Relate |
 | --- | --- |
-| **Why this context?** on every note | A variable-length Cypher path (`-[*1..3]-`) returns the note's neighbourhood with the relationship path to each item, drawn as a radial graph. |
+| **Find related notes** on every note | A variable-length Cypher path (`-[*1..3]-`) returns the note's neighbourhood with the relationship path to each item, drawn as a radial graph. |
 | Bounded agent context | Traversals never pass through the `Workspace` or `Agent` hub nodes (`NONE(n IN nodes(path) WHERE n:Workspace OR n:Agent)`), so an agent gets a note's connected context, not every note in the workspace. |
 | `[[Note title]]` links | Saving a note replaces its `LINKS_TO` relationships in the same transaction. Links and backlinks extend the context immediately. |
 | Verified citations | An agent's proposal can cite up to eight decisions, evidence, checks or notes. Relate rejects any citation that is not connected to the target note. |
 | Review lineage | Approval records a `ReviewDecision`, applies the change only if the note has not changed since the proposal (revision hash), and links the note `SUPPORTED_BY` the cited evidence. |
+| Page databases | A database is a `Database` node with `HAS_ROW` edges to its rows. Each row is an ordinary note, so agents and context see it. A relation column is stored as `RELATES_TO` edges, so Relate traverses it like any other link. |
 
 ## Try it locally
 
@@ -38,7 +39,7 @@ Requirements: Node.js 20.19+ or 22.12+ on macOS (arm64/x64), Linux (x64/arm64) o
 npx github:kumagaias/notewii
 ```
 
-Open <http://127.0.0.1:4174>. Set `NOTEWII_PORT` to use another port. Press Ctrl+C to stop; the graph is checkpointed on exit.
+Open <http://127.0.0.1:4174>. Your workspace starts empty and is saved in the per-user file described below. Add `--demo` (`npx github:kumagaias/notewii --demo`) to open a disposable copy of the sample graph instead. Set `NOTEWII_PORT` to use another port. Press Ctrl+C to stop; the graph is checkpointed on exit.
 
 **From a clone** (development mode with hot reload; the included `.tool-versions` selects Node 26.13.1 with mise):
 
@@ -47,28 +48,45 @@ npm ci
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. The API listens on `127.0.0.1:4174`. If port 5173 is busy, set `NOTEWII_APP_PORT` to a free port before running the app; the Vite server and API origin allowlist use the same value. On first launch, Notewii copies the included fictional seed graph from `data/notewii.rl` into a private, per-user data directory. Your notes and edits stay there across restarts; the tracked seed file is not modified. On macOS the database is `~/Library/Application Support/Notewii Local/notewii.rl`; Linux uses `$XDG_DATA_HOME/notewii-local/notewii.rl` (or `~/.local/share/notewii-local/notewii.rl`); Windows uses `%LOCALAPPDATA%\Notewii Local\notewii.rl`. Set `NOTEWII_DB_PATH` only to a path you are comfortable using for application data. The sample includes an evidence-linked task and pending proposal so the review flow is ready to explore.
+Open <http://127.0.0.1:5173>. The API listens on `127.0.0.1:4174`. A new development workspace starts empty and saves to a private, per-user Relate file. Existing workspaces are kept. On macOS the database is `~/Library/Application Support/Notewii Local/notewii.rl`; Linux uses `$XDG_DATA_HOME/notewii-local/notewii.rl` (or `~/.local/share/notewii-local/notewii.rl`); Windows uses `%LOCALAPPDATA%\Notewii Local\notewii.rl`. Set `NOTEWII_DB_PATH` to use a different persistent file.
 
 ```sh
 make test
 ```
 
-## Connect a coding agent
-
-Keep the app running, then add the MCP bridge to Codex. From a clone:
+To try the seeded walkthrough without changing your local workspace, run:
 
 ```sh
-codex mcp add notewii-local -- node "$PWD/server/mcp-stdio.mjs"
+npm run dev -- --demo
 ```
 
-Or install the command once, so the agent does not rebuild the package each time it starts:
+Demo mode opens a fresh copy of the fictional graph from `data/notewii.rl` in a temporary directory. Notes, tasks, proposals and approvals in that run are removed when you stop the dev server with Ctrl+C. `--demo` refuses to start when `NOTEWII_DB_PATH` is set, so it cannot accidentally use a persistent file.
+
+## Let Notewii start your agent
+
+On first launch, Notewii asks whether it may start a local coding agent. Choose **Codex** or **Claude Code** (whichever is installed on your `PATH`), or **Not now**. You can change this later in **Settings** (bottom left). Type a message about the open note in the agent panel and send it: the message becomes a task for that note, Notewii starts the agent on this device for that task, and its proposal appears in **Needs your approval**. Earlier messages are under **Queue** above the message box.
+
+Each run is limited:
+
+- Notewii uses a fixed command line. Nothing you type in the browser is passed as an argument, and no shell is used.
+- The agent runs in an empty temporary folder that is removed afterwards. It may run for up to 10 minutes, one run at a time, and you can stop it.
+- The only MCP server it gets is Notewii's. Claude Code runs with no built-in tools (`--tools ""`, `--strict-mcp-config`, `--permission-mode dontAsk`). Codex runs `exec` in the read-only sandbox with `--ignore-user-config`, and plugins, apps, browser use, computer use, sub-agents, image generation and web search turned off. Its own sign-in is still used.
+- The agent can only propose. Approval stays in the app.
+- The agent uses your own sign-in and model provider. A run may count against your plan or bill your account. Starting agents from Notewii is not available on Windows yet; connect through MCP instead.
+
+## Connect your own agent session
+
+The in-app runner above needs no agent configuration: it passes Notewii's MCP bridge to each run. Use the options below only when you want to drive Codex yourself from a separate session. Keep the app running in both cases.
+
+- **From a clone:** the repository includes a project-scoped Codex MCP configuration at `.codex/config.toml`. Codex loads it only for a trusted project ([configuration details](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)). Open the repository in a trusted Codex session and reload the session once.
+- **From an installed package:** register the bridge in your Codex user configuration once:
 
 ```sh
 npm install -g github:kumagaias/notewii
-codex mcp add notewii-local -- notewii-local mcp
+notewii-local setup-codex   # same as: codex mcp add notewii-local -- notewii-local mcp
 ```
 
-Restart or refresh Codex, then ask it to use Notewii Local's MCP tools (the **Copy handoff prompt** button in the app gives a ready prompt):
+Restart or refresh Codex, add a task to the local queue in the app, then paste the prompt from **Copy handoff prompt**. The tools are:
 
 | Tool | What it does |
 | --- | --- |
@@ -100,12 +118,15 @@ The HTTP API binds to loopback and answers only loopback `Host` values, which bl
 
 ## Demo
 
-1. Open **A review trail people can trust**. **Why this context?** draws its Relate neighbourhood: the decision it follows, the evidence and restart check behind that decision, and the pending proposal. Open **Relate query** to see the Cypher.
-2. In **How is this connected to…**, choose another note to see the shortest chain of relationships between them.
-3. Open **Evidence gaps**. Ask the agent about a gap, or open the note and use **Add to this note's graph** to link evidence; the gap closes immediately.
-4. Open **Needs your approval**. The sample proposal cites the decision and check, each with the path that connects it to the note, and lists the related notes an approval may affect. Approve or reject it, then see the note's **Review history**.
-5. Create a note with **+** and write `[[A review trail people can trust]]` in it. Save: the link becomes a `LINKS_TO` relationship, and the new note now appears in the target's graph. Restart the app to show that the content persists locally.
-6. Optionally connect Codex and have it use the MCP tools to propose a new change.
+Run `npm run dev -- --demo` (or `npx github:kumagaias/notewii --demo`) so the sample graph is loaded. The interface is in English or Japanese; switch in **Settings** at the bottom left.
+
+1. Open **A review trail people can trust** and choose **Find related notes**. The drawer draws the note's Relate neighbourhood: the decision it follows, the evidence and restart check behind it, and the pending proposal. **Show the Relate query** reveals the Cypher. Choose another note under **How is this connected to…** to see the shortest chain between them.
+2. In the same drawer, **Gaps** lists decisions and notes with nothing recorded behind them. Ask the agent about one, or use **Add evidence**; the gap closes immediately.
+3. Open **Needs your approval**. The sample proposal cites the decision and check and lists the related notes an approval may affect. Approve or reject it.
+4. Create a page with the page icon next to **Pages** and write `[[A review trail people can trust]]`. It saves as you type; the link becomes a `LINKS_TO` relationship and appears in the target's related notes.
+5. Create a database with the table icon. Add rows, set a status, and link a row to a note in **Related notes**: that is a `RELATES_TO` edge, so the row and the note now show up in each other's related notes.
+6. Choose Codex or Claude Code in the agent panel and send a message about the open note. The agent runs on this device and leaves a proposal for approval.
+
 ## Reuse and AI disclosure
 
 This hackathon project reuses the author's Notewii name, icon, visual language and privacy-first notebook direction, then adapts the interface and adds a new local Relate graph and MCP review workflow. The earlier Notewii app and its source are licensed under Apache-2.0; this repository retains that license. Tailagent's local-agent coordination concept informed the product direction, but no Tailagent source code is included. OpenAI Codex assisted with implementation and documentation; the author is responsible for the code, licenses and submission.

@@ -1,4 +1,4 @@
-import { chmodSync, constants, copyFileSync, mkdirSync } from 'node:fs';
+import { chmodSync, constants, copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -16,6 +16,7 @@ export function prepareDatabasePath({
   home = homedir(),
   dataHome = process.env.XDG_DATA_HOME,
   localAppData = process.env.LOCALAPPDATA,
+  includeSeed = true,
 } = {}) {
   const databasePath = explicitPath
     ? resolve(explicitPath)
@@ -24,14 +25,16 @@ export function prepareDatabasePath({
 
   if (!explicitPath) {
     const seedPath = resolve(projectRoot, 'data', 'notewii.rl');
-    try {
-      copyFileSync(seedPath, databasePath, constants.COPYFILE_EXCL);
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
+    if (includeSeed) {
+      try {
+        copyFileSync(seedPath, databasePath, constants.COPYFILE_EXCL);
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+      }
     }
     if (platform !== 'win32') {
       chmodSync(dirname(databasePath), 0o700);
-      chmodSync(databasePath, 0o600);
+      if (existsSync(databasePath)) chmodSync(databasePath, 0o600);
     }
   }
 

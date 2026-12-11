@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { Database } from '@relate/relate';
 import { addKnowledge, connectionPath, graphGaps, noteHistory, noteImpact } from './graph-insights.mjs';
+import { createDatabaseStore, parseRowValues } from './database-store.mjs';
 import { noteContext, proposalCitations, searchContext as searchGraphContext, syncWikiLinks, validateCitations } from './graph-context.mjs';
 
 const AGENT_ID = 'agent-local';
@@ -60,7 +61,7 @@ function rowOrNull(rows) {
   return rows.length ? rows[0] : null;
 }
 
-export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now = () => new Date().toISOString() } = {}) {
+export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now = () => new Date().toISOString(), seed = true } = {}) {
   const resolvedPath = resolve(databasePath);
   mkdirSync(dirname(resolvedPath), { recursive: true });
   const database = Database.open(resolvedPath);
@@ -86,7 +87,17 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     }
   }
 
-  seedIfEmpty();
+  function ensureWorkspace() {
+    run(`MERGE (workspace:Workspace {id: $workspaceId})
+      ON CREATE SET workspace.name = 'Personal', workspace.createdAt = $createdAt
+      RETURN workspace.id AS id`, { workspaceId: WORKSPACE_ID, createdAt: now() });
+    run(`MERGE (agent:Agent {id: $agentId})
+      ON CREATE SET agent.name = 'Local coding agent'
+      RETURN agent.id AS id`, { agentId: AGENT_ID });
+  }
+
+  if (seed) seedIfEmpty();
+  else ensureWorkspace();
 
   function backfillSeedProposalRevision() {
     run(`MATCH (proposal:Proposal {id: 'proposal-sample'})-[:PROPOSES_CHANGE_TO]->(note:Note {id: 'note-review-trail'})
@@ -123,7 +134,9 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
 
   function snapshot() {
     const workspace = rowOrNull(run('MATCH (w:Workspace {id: $id}) RETURN w.id AS id, w.name AS name', { id: WORKSPACE_ID }));
-    const notes = run('MATCH (n:Note) RETURN n.id AS id, n.title AS title, n.body AS body ORDER BY n.title');
+    const notes = run(`MATCH (n:Note) OPTIONAL MATCH (d:Database)-[:HAS_ROW]->(n)
+      RETURN n.id AS id, n.title AS title, n.body AS body, n.values AS values, d.id AS databaseId ORDER BY n.title`)
+      .map((note) => ({ ...note, values: parseRowValues(note.values) }));
     const tasks = run('MATCH (t:Task) RETURN t.id AS id, t.title AS title, t.prompt AS prompt, t.status AS status, t.createdAt AS createdAt ORDER BY t.createdAt DESC');
     const proposals = run(`MATCH (p:Proposal)-[:PROPOSES_CHANGE_TO]->(n:Note)
       RETURN p.id AS id, p.title AS title, p.proposedTitle AS proposedTitle, p.proposedBody AS proposedBody,
@@ -139,6 +152,7 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     return {
       workspace,
       notes,
+      databases: databases.listDatabases(),
       tasks,
       proposals,
       pendingCount: proposals.filter((proposal) => proposal.status === 'pending').length,
@@ -147,6 +161,8 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
       agent: { id: AGENT_ID, lastSeenAt: agent?.lastSeenAt ?? null },
     };
   }
+
+  const databases = createDatabaseStore({ run, inTransaction, now, workspaceId: WORKSPACE_ID });
 
   function createNote({ title, body = '' }) {
     const cleanTitle = requiredText(title, 'title', 160);
@@ -248,16 +264,18 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     return row;
   }
 
-  function getNextTask() {
+  function getNextTask({ taskId } = {}) {
     const timestamp = now();
+    const target = taskId === undefined ? null : requiredText(taskId, 'taskId', 120);
     const row = rowOrNull(run(`MATCH (task:Task {status: 'queued'})
+      WHERE $taskId IS NULL OR task.id = $taskId
       WITH task ORDER BY task.createdAt LIMIT 1
       MATCH (task)-[:NEEDS_CONTEXT]->(note:Note)
       MATCH (agent:Agent {id: $agentId})
       SET task.status = 'in_progress', task.updatedAt = $now, agent.lastSeenAt = $now
       MERGE (task)-[:ASSIGNED_TO]->(agent)
       RETURN task.id AS id, task.title AS title, task.prompt AS prompt, task.status AS status,
-        note.id AS noteId, note.title AS noteTitle, note.body AS noteBody`, { agentId: AGENT_ID, now: timestamp }));
+        note.id AS noteId, note.title AS noteTitle, note.body AS noteBody`, { agentId: AGENT_ID, now: timestamp, taskId: target }));
     if (!row) return null;
     // Hand the agent the note's graph neighbourhood so it can cite evidence without a keyword search.
     return { ...row, context: noteContext(run, row.noteId)?.items ?? [] };
@@ -398,5 +416,5 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     database.checkpoint();
   }
 
-  return { snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
+  return { ...databases, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
 }

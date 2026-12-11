@@ -19,7 +19,8 @@ function allowedHosts(apiPort, appPort) {
 function isHumanRoute(method, pathname) {
   if (method === 'GET' || method === 'OPTIONS') return false;
   return pathname === '/api/notes' || pathname.startsWith('/api/notes/')
-    || pathname === '/api/tasks' || pathname.startsWith('/api/proposals/') || pathname.startsWith('/api/gaps/');
+    || pathname === '/api/tasks' || pathname.startsWith('/api/proposals/') || pathname.startsWith('/api/gaps/')
+    || pathname.startsWith('/api/runner') || pathname === '/api/databases' || pathname.startsWith('/api/databases/');
 }
 
 function sendJson(response, status, body, origin) {
@@ -50,7 +51,7 @@ async function readJson(request) {
   }
 }
 
-export async function handleApiRequest(store, request, response, { logger = console, appPort = 5173, apiPort = 4174 } = {}) {
+export async function handleApiRequest(store, request, response, { logger = console, appPort = 5173, apiPort = 4174, runner = null, demo = false } = {}) {
     const requestId = randomUUID();
     const origin = request.headers.origin;
     const method = request.method ?? 'GET';
@@ -90,12 +91,13 @@ export async function handleApiRequest(store, request, response, { logger = cons
       return;
     }
 
+    const databaseRoute = pathname.match(/^\/api\/databases\/([^/]+)(\/rows(?:\/([^/]+))?)?$/);
     const noteRead = pathname.match(/^\/api\/notes\/([^/]+)\/(context|impact|history|path)$/);
     try {
       let result;
       let status = 200;
       if (method === 'GET' && pathname === '/api/health') {
-        result = { ok: true, localOnly: true };
+        result = { ok: true, localOnly: true, demo };
       } else if (method === 'GET' && pathname === '/api/snapshot') {
         result = store.snapshot();
       } else if (method === 'GET' && pathname === '/api/context') {
@@ -123,12 +125,32 @@ export async function handleApiRequest(store, request, response, { logger = cons
       } else if (method === 'PATCH' && /^\/api\/notes\/[^/]+$/.test(pathname)) {
         const noteId = decodeURIComponent(pathname.slice('/api/notes/'.length));
         result = { note: store.updateNote({ ...await readJson(request), noteId }) };
+      } else if (method === 'POST' && pathname === '/api/databases') {
+        result = { database: store.createDatabase(await readJson(request)) };
+        status = 201;
+      } else if (databaseRoute) {
+        const [, databaseId, , noteId] = databaseRoute.map((part) => part && decodeURIComponent(part));
+        if (method === 'PATCH' && !noteId && !databaseRoute[2]) result = { database: store.updateDatabase({ ...await readJson(request), databaseId }) };
+        else if (method === 'POST' && databaseRoute[2] && !noteId) { result = { note: store.addRow({ ...await readJson(request), databaseId }) }; status = 201; }
+        else if (method === 'PATCH' && noteId) result = { row: store.updateRowValues({ ...await readJson(request), databaseId, noteId }) };
+        else throw Object.assign(new Error('Route not found.'), { status: 404 });
       } else if (method === 'POST' && pathname === '/api/tasks') {
         result = { task: store.createTask(await readJson(request)) };
         status = 201;
-      } else if (method === 'POST' && pathname === '/api/agent/next') {
+      } else if (runner && method === 'GET' && pathname === '/api/runner') {
+        result = runner.status();
+      } else if (runner && method === 'POST' && pathname === '/api/runner/settings') {
+        result = runner.setAgent((await readJson(request)).agent);
+      } else if (runner && method === 'POST' && pathname === '/api/runner/runs') {
+        const { taskId } = await readJson(request);
+        result = runner.start({ apiUrl: `http://127.0.0.1:${apiPort}`, taskId });
+        status = 202;
+      } else if (runner && method === 'POST' && pathname === '/api/runner/stop') {
         await readJson(request);
-        const task = store.getNextTask();
+        result = runner.stop();
+      } else if (method === 'POST' && pathname === '/api/agent/next') {
+        const { taskId } = await readJson(request);
+        const task = store.getNextTask({ taskId });
         if (task) store.markAgentSeen();
         result = { task };
       } else if (method === 'POST' && pathname === '/api/agent/proposals') {
@@ -163,7 +185,7 @@ export async function handleApiRequest(store, request, response, { logger = cons
  * Start the loopback server. With `staticIndex`, the built UI and the API share one port
  * (the CLI); without it, the UI comes from Vite on `appPort` (development).
  */
-export function createHttpApi(store, { logger = console, port = 4174, appPort = 5173, staticIndex = null } = {}) {
+export function createHttpApi(store, { logger = console, port = 4174, appPort = 5173, staticIndex = null, runner = null, demo = false } = {}) {
   const server = createServer((request, response) => {
     const actualPort = server.address()?.port ?? port;
     const uiPort = staticIndex ? actualPort : appPort;
@@ -184,7 +206,7 @@ export function createHttpApi(store, { logger = console, port = 4174, appPort = 
       serveStatic(staticIndex, request, response);
       return;
     }
-    void handleApiRequest(store, request, response, { logger, appPort: uiPort, apiPort: actualPort });
+    void handleApiRequest(store, request, response, { logger, appPort: uiPort, apiPort: actualPort, runner, demo });
   });
   server.listen(port, '127.0.0.1');
   return server;

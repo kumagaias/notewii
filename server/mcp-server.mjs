@@ -46,19 +46,22 @@ export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaul
   server.registerTool('get_next_task', {
     title: 'Get the next Notewii task',
     description: 'Claim one queued task and return its linked note plus the note\'s connected graph context (decisions, evidence, checks) with relationship paths. The claim is stored locally in Relate.',
-    inputSchema: {},
-  }, async () => textResult(await requestApi(apiUrl, '/api/agent/next', {})));
+    inputSchema: { taskId: z.string().min(1).max(120).optional().describe('Claim this task id. Omit to claim the oldest queued task.') },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  }, async ({ taskId }) => textResult(await requestApi(apiUrl, '/api/agent/next', taskId ? { taskId } : {})));
 
   server.registerTool('search_connected_context', {
     title: 'Search connected context',
     description: 'Find notes by keyword and return their connected decisions, evidence, checks, and graph paths.',
     inputSchema: { query: z.string().trim().min(1).max(160) },
+    annotations: { readOnlyHint: true },
   }, async ({ query }) => textResult(await getApi(apiUrl, `/api/context?query=${encodeURIComponent(query)}`)));
 
   server.registerTool('get_note_context', {
     title: 'Get a note\'s connected context',
     description: 'Return the decisions, evidence, checks, tasks and linked notes within three relationships of a note, with the relationship path to each. Use these ids as citations.',
     inputSchema: { noteId: z.string().min(1).max(120) },
+    annotations: { readOnlyHint: true },
   }, async ({ noteId }) => textResult(await getApi(apiUrl, `/api/notes/${encodeURIComponent(noteId)}/context`)));
 
   server.registerTool('propose_note_update', {
@@ -73,6 +76,7 @@ export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaul
       proposedTitle: z.string().trim().min(1).max(160).optional().describe('New note title. Omit to keep the current title.'),
       citedNodeIds: z.array(z.string().min(1).max(120)).max(8).optional().describe('Ids from get_note_context that support the change.'),
     },
+    annotations: { readOnlyHint: false, destructiveHint: false },
   }, async (input) => textResult(await requestApi(apiUrl, '/api/agent/proposals', input)));
 
   server.registerTool('record_task_result', {
@@ -84,6 +88,7 @@ export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaul
       summary: z.string().trim().min(1).max(1600),
       checks: z.string().max(1200).optional(),
     },
+    annotations: { readOnlyHint: false, destructiveHint: false },
   }, async (input) => textResult(await requestApi(apiUrl, '/api/agent/results', input)));
 
   return server;

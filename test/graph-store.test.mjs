@@ -89,3 +89,15 @@ test('graph inputs stay bounded and invalid proposals cannot be applied', (t) =>
   assert.throws(() => store.createTask({ title: 'No note', prompt: 'Try a missing note.', noteId: 'missing' }), /selected note is unavailable/);
   assert.throws(() => store.decideProposal('missing', 'approved'), /no longer awaiting review/);
 });
+
+test('get_next_task can claim a specific queued task instead of the oldest', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'notewii-target-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const store = openGraphStore({ databasePath: join(directory, 'workspace.rl'), seed: false });
+  const note = store.createNote({ title: 'Target', body: 'Body' });
+  const older = store.createTask({ title: 'Older', prompt: 'Older task', noteId: note.id });
+  const newer = store.createTask({ title: 'Newer', prompt: 'Newer task', noteId: note.id });
+  assert.equal(store.getNextTask({ taskId: newer.id }).id, newer.id);
+  assert.equal(store.getNextTask({ taskId: newer.id }), null);
+  assert.equal(store.getNextTask().id, older.id);
+});

@@ -1,4 +1,7 @@
-import { join } from 'node:path';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { createAgentRunner } from './agent-runner.mjs';
 import { prepareDatabasePath } from './database-path.mjs';
 import { openGraphStore } from './graph-store.mjs';
 import { createHttpApi } from './http-api.mjs';
@@ -10,15 +13,37 @@ function readPort(value, name) {
   return port;
 }
 
-/** Single-process app: one Relate writer, the API and the built UI on one loopback port. */
-export function startApp({ projectRoot, env = process.env, logger = console }) {
+export function agentSettingsPath(databasePath) {
+  return join(dirname(databasePath), 'notewii-settings.json');
+}
+
+export function hasQueuedTask(store, taskId = null) {
+  return store.snapshot().tasks.some((task) => task.status === 'queued' && (!taskId || task.id === taskId));
+}
+
+/**
+ * Single-process app: one Relate writer, the API and the built UI on one loopback port.
+ * A normal start opens the person's own workspace (empty at first). `demo` opens a disposable copy of the
+ * fictional sample graph that is removed on exit.
+ */
+export function startApp({ projectRoot, env = process.env, logger = console, demo = false }) {
   const port = readPort(env.NOTEWII_PORT ?? 4174, 'NOTEWII_PORT');
   const staticIndex = buildStaticIndex(join(projectRoot, 'dist'));
-  const store = openGraphStore({ databasePath: prepareDatabasePath({ projectRoot }) });
-  const server = createHttpApi(store, { port, staticIndex, logger });
+  let demoDirectory = null;
+  let databasePath;
+  if (demo) {
+    demoDirectory = mkdtempSync(join(tmpdir(), 'notewii-demo-'));
+    databasePath = join(demoDirectory, 'notewii.rl');
+    copyFileSync(join(projectRoot, 'data', 'notewii.rl'), databasePath);
+  } else {
+    databasePath = prepareDatabasePath({ projectRoot, includeSeed: false });
+  }
+  const store = openGraphStore({ databasePath, seed: demo });
+  const runner = createAgentRunner({ settingsPath: agentSettingsPath(databasePath), hasQueuedTask: (taskId) => hasQueuedTask(store, taskId) });
+  const server = createHttpApi(store, { port, staticIndex, logger, runner, demo });
   server.on('listening', () => {
     logger.log(`Notewii Local is running at http://127.0.0.1:${server.address().port}`);
-    logger.log('Notes stay in a local Relate file. Press Ctrl+C to stop.');
+    logger.log(demo ? 'Demo workspace: changes are removed when you press Ctrl+C.' : 'Notes stay in a local Relate file. Press Ctrl+C to stop.');
   });
   server.on('error', (error) => {
     logger.error(error.code === 'EADDRINUSE'
@@ -27,9 +52,11 @@ export function startApp({ projectRoot, env = process.env, logger = console }) {
     process.exitCode = 1;
   });
   const shutdown = () => {
+    runner.shutdown();
     try { store.checkpoint(); } catch { process.exitCode = 1; }
     server.close();
     server.closeAllConnections();
+    if (demoDirectory) rmSync(demoDirectory, { recursive: true, force: true });
   };
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);

@@ -1,3 +1,46 @@
+# Review addendum — page databases (December 11, 2026)
+
+Scope: `server/database-store.mjs`, the `/api/databases` routes and `src/DatabaseView.jsx`.
+
+- **Who can change them:** every `/api/databases` write is a human route. It needs the app's Origin, so a hostile page, the MCP bridge or an agent calling the API directly gets 403. Agents see rows only as notes and can only propose changes to them. Tested in `test/http-api.test.mjs`.
+- **Input bounds:** at most 20 properties, 30 select options, 20 relations per cell and 500 characters per text value. Property ids are `[A-Za-z0-9_-]`, and kinds come from an allowlist. Select values must be one of the options. Dates must be `YYYY-MM-DD`. Unknown property keys are rejected. The 64 KiB request limit still applies.
+- **Graph integrity:** a relation column writes `RELATES_TO` edges only to notes that exist, and drops ids that are not notes. Rewriting a row's relations happens in one transaction. All Cypher is parameterised.
+- **Rendering:** values are rendered as React text, never as HTML.
+- **Known limits:** removing a property is not offered in the UI yet. If it were, the values of that property, and the edges of a removed relation property, would stay until the row is next edited.
+
+# Review addendum — local agent runner (December 11, 2026)
+
+Scope: `server/agent-runner.mjs`, the `/api/runner` routes, the setup modal, Settings and the run card. The runner lets the app start Codex or Claude Code on this device for the next queued task.
+
+## Threat model
+
+The person using the browser tab is trusted. Hostile web pages, a prompt planted in note content, and the agent itself are not trusted. The runner is on by default, but nothing starts until the person chooses an agent and presses Run.
+
+## Findings and fixes
+
+| Severity | Finding | Resolution |
+| --- | --- | --- |
+| High | Starting a process from an HTTP route could be triggered cross-site or by DNS rebinding. | The `/api/runner` POST routes are human routes. They need the app Origin and a JSON body (which forces a CORS preflight), and the loopback Host allowlist applies. Tested with no Origin and a foreign Origin. |
+| High | Argument or command injection into the agent command line. | The command is fixed per agent, the executable is found on absolute `PATH` entries only, and `shell: false` is used. The MCP API URL comes from the server's own port, never the request body (tested). |
+| Medium | Codex loaded the person's own MCP servers, plugins and hooks. A prompt planted in a note could send note content to those services. | Codex runs with `--ignore-user-config` and with plugins, apps, browser use, computer use, multi-agent, image generation and web search disabled. A real run listed `notewii` as its only MCP server. Shell commands stay in the read-only sandbox, which has no network. |
+| Medium | The agent could edit files or approve its own proposal. | Claude Code runs with no built-in tools, `--strict-mcp-config`, only the five Notewii MCP tools allowed and `dontAsk`. Codex runs read-only in an empty temporary folder. Approval routes still need the app Origin. |
+| Medium | A late SIGKILL after Stop or the time limit could hit a newer run. | Signals go to the process group of the specific child and are skipped once it has exited (regression test). |
+| Low | Runaway or repeated runs. | One run at a time, a 10-minute limit, Stop in the UI, and the run is ended on app shutdown. |
+| Low | The settings file could be read by other users. | `notewii-settings.json` sits beside the database, is written atomically and has mode 0600. |
+
+## Remaining limitations
+
+- A local process can forge the Origin header. This matches the existing single-user, trusted-device model.
+- Codex with `--ignore-user-config` uses its default model rather than a model chosen in the person's `config.toml`. Claude Code still loads the person's settings and hooks, but has no MCP servers or built-in tools beyond Notewii's.
+- Agent output is shown in the app as text and kept only in memory, up to 4,000 characters. It can include the agent's own log lines.
+- Windows is not supported for starting agents. There, `.cmd` launchers would need a shell.
+
+## Checks
+
+`npm test` (27 tests, including runner argument, gating, stop, timeout and route tests) and `npm run build`. Real end-to-end runs used a disposable database: Claude Code and Codex each claimed a queued task, created a cited proposal, recorded the result, and left the note waiting for approval. Headless Chrome checked the first-run modal, **Not now**, Settings selection and the run card.
+
+---
+
 # Review addendum — Relate insights and single-port CLI (December 10, 2026)
 
 The new features (impact preview, shortest connection, evidence gaps, knowledge form, review history, Cypher disclosure, `notewii-local` CLI) received a design review and a separate code and security review. The findings and their resolutions are in [`design-relate-insights.md`](design-relate-insights.md#code-and-security-review-outcome). The review found no High findings. Both Medium findings are fixed: the malformed-URL crash and unbounded path sorting.

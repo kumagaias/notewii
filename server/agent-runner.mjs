@@ -1,0 +1,219 @@
+import { spawn } from 'node:child_process';
+import { accessSync, chmodSync, constants, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const AGENTS = {
+  codex: { label: 'Codex', executable: 'codex' },
+  claude: { label: 'Claude Code', executable: 'claude' },
+};
+export const MCP_TOOLS = ['get_next_task', 'get_note_context', 'search_connected_context', 'propose_note_update', 'record_task_result'];
+const taskIdPattern = /^[A-Za-z0-9-]{1,120}$/;
+export function runPrompt(taskId) {
+  const claim = taskId ? `Call get_next_task once with taskId "${taskId}" to claim that task;` : 'Call get_next_task once to claim the next queued task;';
+  return RUN_PROMPT.replace('Call get_next_task once to claim the next queued task;', claim);
+}
+export const RUN_PROMPT = 'Use only the notewii MCP tools. Call get_next_task once to claim the next queued task; it includes the note and its connected Relate context. Use get_note_context or search_connected_context if you need more. Propose one concise note update with propose_note_update, citing the ids of the decisions, evidence or checks that support it (citedNodeIds) and explaining the rationale. Then record the outcome with record_task_result. Do not edit files or run commands. A person approves or rejects the proposal in Notewii.';
+
+const codexDisabledFeatures = ['plugins', 'apps', 'browser_use', 'browser_use_external', 'computer_use', 'in_app_browser', 'multi_agent', 'image_generation'];
+const settingValues = new Set([...Object.keys(AGENTS), 'off']);
+const defaultMcpScript = fileURLToPath(new URL('./mcp-stdio.mjs', import.meta.url));
+const maxOutputChars = 4000;
+const ansiPattern = /\u001b\[[0-?]*[ -/]*[@-~]/g;
+
+/** Find a program on PATH without a shell. Relative PATH entries are skipped so the working directory cannot plant one. */
+export function findExecutable(name, { pathEnv = process.env.PATH ?? '', isExecutable = defaultIsExecutable } = {}) {
+  for (const directory of pathEnv.split(delimiter)) {
+    if (!directory || !isAbsolute(directory)) continue;
+    const candidate = join(directory, name);
+    if (isExecutable(candidate)) return candidate;
+  }
+  return null;
+}
+
+function defaultIsExecutable(path) {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The fixed argument list for one agent run. Nothing from the browser reaches these arguments. */
+export function buildAgentCommand(agent, { executable, nodePath, mcpScript, apiUrl, workDir, taskId = null }) {
+  const prompt = runPrompt(taskId);
+  const mcp = { command: nodePath, args: [mcpScript], env: { NOTEWII_API_URL: apiUrl } };
+  if (agent === 'claude') {
+    return {
+      command: executable,
+      args: [
+        '-p', prompt,
+        '--mcp-config', JSON.stringify({ mcpServers: { notewii: mcp } }),
+        '--strict-mcp-config',
+        '--tools', '',
+        '--allowedTools', MCP_TOOLS.map((tool) => `mcp__notewii__${tool}`).join(','),
+        '--permission-mode', 'dontAsk',
+        '--no-session-persistence',
+      ],
+    };
+  }
+  if (agent === 'codex') {
+    // TOML basic strings use the same escapes as JSON strings for these values. --ignore-user-config drops the
+    // person's own MCP servers and hooks (sign-in still comes from CODEX_HOME); plugins, apps, browser and
+    // computer use are turned off so the only MCP server is Notewii's. Shell commands stay in the read-only sandbox.
+    return {
+      command: executable,
+      args: [
+        'exec',
+        '--sandbox', 'read-only',
+        '--ignore-user-config',
+        ...codexDisabledFeatures.flatMap((feature) => ['--disable', feature]),
+        '-c', 'web_search="disabled"',
+        '--skip-git-repo-check',
+        '--ephemeral',
+        '--color', 'never',
+        '-C', workDir,
+        '-c', `mcp_servers.notewii.command=${JSON.stringify(mcp.command)}`,
+        '-c', `mcp_servers.notewii.args=[${JSON.stringify(mcpScript)}]`,
+        '-c', `mcp_servers.notewii.env={NOTEWII_API_URL=${JSON.stringify(apiUrl)}}`,
+        '-c', 'mcp_servers.notewii.default_tools_approval_mode="approve"',
+        prompt,
+      ],
+    };
+  }
+  throw new TypeError('Unknown agent.');
+}
+
+export function readAgentSetting(settingsPath) {
+  try {
+    const value = JSON.parse(readFileSync(settingsPath, 'utf8'))?.agent;
+    return settingValues.has(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAgentSetting(settingsPath, agent) {
+  const temporary = `${settingsPath}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify({ agent }, null, 2)}\n`, { mode: 0o600 });
+  if (process.platform !== 'win32') chmodSync(temporary, 0o600);
+  renameSync(temporary, settingsPath);
+}
+
+function appendOutput(current, chunk) {
+  const next = current + chunk.toString('utf8').replace(ansiPattern, '');
+  return next.length > maxOutputChars ? next.slice(-maxOutputChars) : next;
+}
+
+function conflict(message) {
+  return Object.assign(new Error(message), { status: 409 });
+}
+
+/**
+ * Starts a local coding agent (Codex or Claude Code) for the next queued task. One run at a time, a fixed
+ * command line, a throwaway working directory, and only the Notewii MCP tools. The agent can only propose.
+ */
+export function createAgentRunner({
+  settingsPath,
+  hasQueuedTask = () => true,
+  env = process.env,
+  platform = process.platform,
+  nodePath = process.execPath,
+  mcpScript = defaultMcpScript,
+  spawnImpl = spawn,
+  locate = (name) => findExecutable(name, { pathEnv: env.PATH ?? '' }),
+  timeoutMs = 10 * 60_000,
+  killGraceMs = 5000,
+} = {}) {
+  const supported = platform !== 'win32';
+  let run = { state: 'idle', agent: null, startedAt: null, finishedAt: null, exitCode: null, output: '' };
+  let child = null;
+  let timer = null;
+
+  function available() {
+    return Object.fromEntries(Object.entries(AGENTS).map(([id, agent]) => [id, supported && Boolean(locate(agent.executable))]));
+  }
+
+  function status() {
+    const { state, agent, startedAt, finishedAt, exitCode, output } = run;
+    return { supported, setting: readAgentSetting(settingsPath), available: available(), run: { state, agent, startedAt, finishedAt, exitCode, output } };
+  }
+
+  function setAgent(agent) {
+    if (!settingValues.has(agent)) throw new TypeError('agent must be codex, claude or off.');
+    writeAgentSetting(settingsPath, agent);
+    return status();
+  }
+
+  // Signals go to the process group of one specific child, so a late SIGKILL never reaches a newer run.
+  function terminate(target, signal) {
+    if (!target || target.exitCode !== null || target.signalCode !== null) return;
+    try {
+      process.kill(-target.pid, signal);
+    } catch {
+      try { target.kill(signal); } catch { /* Already gone. */ }
+    }
+  }
+
+  function terminateWithGrace(target) {
+    terminate(target, 'SIGTERM');
+    setTimeout(() => terminate(target, 'SIGKILL'), killGraceMs).unref?.();
+  }
+
+  function start({ apiUrl, taskId = null }) {
+    if (taskId !== null && (typeof taskId !== 'string' || !taskIdPattern.test(taskId))) throw new TypeError('taskId is not valid.');
+    if (!supported) throw conflict('Starting a local agent from Notewii is not supported on Windows yet. Connect your agent through MCP instead.');
+    if (run.state === 'running') throw conflict('A local agent is already working. Wait for it to finish or stop it.');
+    const agent = readAgentSetting(settingsPath);
+    if (!agent || agent === 'off') throw conflict('Choose a local agent in Settings first.');
+    const executable = locate(AGENTS[agent].executable);
+    if (!executable) throw conflict(`${AGENTS[agent].label} was not found on this device's PATH.`);
+    if (!hasQueuedTask(taskId)) throw conflict('Add a task to the local queue first.');
+
+    const workDir = mkdtempSync(join(tmpdir(), 'notewii-agent-'));
+    const { command, args } = buildAgentCommand(agent, { executable, nodePath, mcpScript, apiUrl, workDir, taskId });
+    const childEnv = { ...env, NO_COLOR: '1' };
+    delete childEnv.CLAUDECODE;
+    run = { state: 'running', agent, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, output: '' };
+    const current = run;
+    const finish = (state, exitCode, note = '') => {
+      if (current !== run || run.state !== 'running') return;
+      clearTimeout(timer);
+      child = null;
+      rmSync(workDir, { recursive: true, force: true });
+      run = { ...run, state, exitCode, finishedAt: new Date().toISOString(), output: note ? appendOutput(run.output, `\n${note}\n`) : run.output };
+    };
+
+    child = spawnImpl(command, args, { cwd: workDir, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true, shell: false });
+    child.stdout?.on('data', (chunk) => { if (current === run) run.output = appendOutput(run.output, chunk); });
+    child.stderr?.on('data', (chunk) => { if (current === run) run.output = appendOutput(run.output, chunk); });
+    child.on('error', () => finish('failed', null, `${AGENTS[agent].label} could not be started.`));
+    child.on('close', (code, signal) => {
+      if (current.stopping) finish('stopped', code, 'Stopped in Notewii.');
+      else if (current.timedOut) finish('failed', code, 'Stopped after the time limit.');
+      else finish(code === 0 ? 'succeeded' : 'failed', code, signal ? `Ended by ${signal}.` : '');
+    });
+    const started = child;
+    timer = setTimeout(() => {
+      current.timedOut = true;
+      terminateWithGrace(started);
+    }, timeoutMs);
+    timer.unref?.();
+    return status();
+  }
+
+  function stop() {
+    if (run.state !== 'running') throw conflict('No local agent is running.');
+    run.stopping = true;
+    terminateWithGrace(child);
+    return status();
+  }
+
+  function shutdown() {
+    if (run.state === 'running') terminate(child, 'SIGTERM');
+  }
+
+  return { status, setAgent, start, stop, shutdown };
+}

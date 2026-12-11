@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Code2, GitBranch, History, Plus, Route, SearchX, Sparkles } from 'lucide-react';
-import { typeName } from './NoteGraph.jsx';
+import { ArrowRight, Plus, Sparkles } from 'lucide-react';
+import { useT } from './i18n.js';
 
 async function getJson(path) {
   const response = await fetch(path);
@@ -25,41 +25,46 @@ function useInsight(path, version) {
   return state;
 }
 
-function relationText(type) {
-  return type.toLowerCase().replaceAll('_', ' ');
+export function useTypeName() {
+  const t = useT();
+  return (type) => t(`type_${type}`);
 }
 
-/** The exact Cypher an insight ran, shown on demand. */
-export function CypherBox({ cypher, label = 'Relate query' }) {
+/** The exact Cypher a view ran, for people who want to see how Relate answered. */
+export function CypherBox({ cypher }) {
+  const t = useT();
   if (!cypher) return null;
   const text = typeof cypher === 'string' ? cypher : Object.entries(cypher).map(([name, query]) => `// ${name}\n${query}`).join('\n\n');
-  return <details className="cypher-box"><summary><Code2 size={13} /> {label}</summary><pre><code>{text}</code></pre></details>;
+  return <details className="cypher-box"><summary>{t('showQuery')}</summary><pre><code>{text}</code></pre></details>;
 }
 
 export function ConnectionFinder({ note, notes, version }) {
+  const t = useT();
+  const typeName = useTypeName();
   const others = notes.filter((item) => item.id !== note.id);
   const [targetId, setTargetId] = useState('');
   const path = targetId ? `/api/notes/${encodeURIComponent(note.id)}/path?to=${encodeURIComponent(targetId)}` : null;
   const { data, error } = useInsight(path, version);
   if (!others.length) return null;
-  return <section className="insight-card">
-    <div className="insight-head"><Route size={16} /><strong>How is this connected to…</strong></div>
-    <select aria-label="Choose another note" value={targetId} onChange={(event) => setTargetId(event.target.value)}>
-      <option value="">Choose another note</option>
+  return <section className="panel-section">
+    <h3>{t('howConnected')}</h3>
+    <select aria-label={t('chooseNote')} value={targetId} onChange={(event) => setTargetId(event.target.value)}>
+      <option value="">{t('chooseNote')}</option>
       {others.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
     </select>
     {error && <p className="muted-copy" role="alert">{error}</p>}
     {data && (data.found
-      ? <ol className="path-chain" aria-label="Shortest connection">{data.steps.map((step, index) => <li key={`${step.id}-${index}`}>
-        {index > 0 && <small className="path-relation">{relationText(data.relationships[index - 1])} <ArrowRight size={11} /></small>}
+      ? <ol className="path-chain" aria-label={t('shortestConnection')}>{data.steps.map((step, index) => <li key={`${step.id}-${index}`}>
+        {index > 0 && <small className="path-relation">{t(`rel_${data.relationships[index - 1]}`)}</small>}
         <span className="path-step"><b className="node-type">{typeName(step.type)}</b> {step.title}</span>
       </li>)}</ol>
-      : <p className="muted-copy"><SearchX size={14} /> No connection within six relationships. The shared workspace does not count.</p>)}
-    <CypherBox cypher={data?.cypher} />
+      : <p className="muted-copy">{t('noConnection')}</p>)}
   </section>;
 }
 
 export function KnowledgeForm({ note, context, onAdded }) {
+  const t = useT();
+  const typeName = useTypeName();
   // Only decisions directly related to this note can be supported or validated from it.
   const decisions = (context?.items ?? []).filter((item) => item.type === 'Decision' && item.depth === 1);
   const [kind, setKind] = useState('Evidence');
@@ -81,10 +86,10 @@ export function KnowledgeForm({ note, context, onAdded }) {
         body: JSON.stringify({ kind, title, text, ...(decisionId && kind !== 'Decision' ? { decisionId } : {}) }),
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error ?? 'The item could not be added.');
+      if (!response.ok) throw new Error(payload.error ?? t('addFailed'));
       setTitle('');
       setText('');
-      setMessage(`${kind} added to the graph.`);
+      setMessage(t('added', { kind: typeName(kind) }));
       onAdded?.();
     } catch (error) {
       setMessage(error.message);
@@ -93,78 +98,69 @@ export function KnowledgeForm({ note, context, onAdded }) {
     }
   }
 
-  return <section className="insight-card">
-    <div className="insight-head"><Plus size={16} /><strong>Add to this note's graph</strong></div>
-    <form className="knowledge-form" onSubmit={submit}>
-      <div className="knowledge-row">
-        <select aria-label="Kind" value={kind} onChange={(event) => setKind(event.target.value)}>
-          <option value="Evidence">Evidence</option><option value="Decision">Decision</option><option value="Check">Check</option>
-        </select>
-        <input aria-label="Title" value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} placeholder={kind === 'Evidence' ? 'Interview 07: pricing call' : kind === 'Decision' ? 'Price per workspace' : 'Pricing page test'} />
-      </div>
-      <input aria-label={kind === 'Evidence' ? 'Quote' : kind === 'Decision' ? 'Summary' : 'Result'} value={text} maxLength={1200} onChange={(event) => setText(event.target.value)} placeholder={kind === 'Evidence' ? 'Quote or source' : kind === 'Decision' ? 'Summary' : 'Result, e.g. passed'} />
-      {kind !== 'Decision' && <select aria-label="Connected decision" value={decisionId} onChange={(event) => setDecisionId(event.target.value)}>
-        <option value="">{needsDecision ? 'Choose the decision it validates' : 'Supports a decision (optional)'}</option>
-        {decisions.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-      </select>}
-      <button className="secondary-button" type="submit" disabled={pending || !title.trim() || (needsDecision && !decisionId)}><Plus size={14} /> Add {kind.toLowerCase()}</button>
-      {message && <p className="muted-copy" role="status">{message}</p>}
-    </form>
-  </section>;
+  return <form className="panel-section knowledge-form" onSubmit={submit}>
+    <p className="panel-hint">{t('addHint')}</p>
+    <div className="segmented-control" role="radiogroup" aria-label={t('kind')}>
+      {['Evidence', 'Decision', 'Check'].map((item) => <button key={item} type="button" role="radio" aria-checked={kind === item} className={kind === item ? 'selected' : ''} onClick={() => setKind(item)}>{typeName(item)}</button>)}
+    </div>
+    <input aria-label={t('title')} value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} placeholder={t(`placeholder_${kind}`)} />
+    <textarea aria-label={t(kind === 'Evidence' ? 'quote' : kind === 'Decision' ? 'summary' : 'result')} rows={2} value={text} maxLength={1200} onChange={(event) => setText(event.target.value)} placeholder={t(kind === 'Evidence' ? 'quote' : kind === 'Decision' ? 'summary' : 'result')} />
+    {kind !== 'Decision' && <select aria-label={t('connectedDecision')} value={decisionId} onChange={(event) => setDecisionId(event.target.value)}>
+      <option value="">{needsDecision ? t('decisionToValidate') : t('supportsOptional')}</option>
+      {decisions.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+    </select>}
+    <button className="primary-button" type="submit" disabled={pending || !title.trim() || (needsDecision && !decisionId)}><Plus size={14} /> {t('add')}</button>
+    {message && <p className="muted-copy" role="status">{message}</p>}
+  </form>;
 }
 
 export function NoteHistory({ note, version }) {
+  const t = useT();
   const { data, error } = useInsight(`/api/notes/${encodeURIComponent(note.id)}/history`, version);
   if (error) return <p className="muted-copy" role="alert">{error}</p>;
   if (!data?.entries.length) return null;
-  return <section className="insight-card">
-    <div className="insight-head"><History size={16} /><strong>Review history</strong></div>
+  return <section className="panel-section">
+    <h3>{t('reviewHistory')}</h3>
     <ul className="history-list">{data.entries.map((entry) => <li key={entry.id}>
-      <span className={`status-tag status-${entry.decision === 'approved' ? 'succeeded' : 'blocked'}`}>{entry.decision}</span>
-      <div><strong>{entry.proposalTitle}</strong><small>{entry.author ?? 'Agent'} · {new Date(entry.createdAt).toLocaleString()}</small>
-        {entry.citations.length > 0 && <small>Cited: {entry.citations.join(', ')}</small>}
-        {entry.reason && <small>Reason: {entry.reason}</small>}</div>
+      <span className={`status-tag status-${entry.decision === 'approved' ? 'succeeded' : 'blocked'}`}>{t(`status_${entry.decision}`)}</span>
+      <div><strong>{entry.proposalTitle}</strong><small>{new Date(entry.createdAt).toLocaleString()}</small>
+        {entry.reason && <small>{t('reason', { text: entry.reason })}</small>}</div>
     </li>)}</ul>
-    <CypherBox cypher={data.cypher} />
   </section>;
 }
 
 export function ImpactPreview({ noteId, version }) {
+  const t = useT();
   const { data, error } = useInsight(`/api/notes/${encodeURIComponent(noteId)}/impact`, version);
   if (error) return <p className="muted-copy" role="alert">{error}</p>;
-  if (!data) return null;
+  if (!data || data.notes.length === 0) return null;
   return <div className="impact-preview">
-    <strong><GitBranch size={14} /> If you approve, check these related notes</strong>
-    {data.notes.length === 0 ? <p className="muted-copy">No other note shares this note's decisions, evidence or links.</p>
-      : <ul>{data.notes.map((item) => <li key={item.id}><span className="citation-title">{item.title}</span>
-        <small>{item.via.length ? `via ${item.via.map((step) => `${typeName(step.type)} “${step.title}”`).join(' → ')}` : 'linked directly'}</small></li>)}</ul>}
-    <CypherBox cypher={data.cypher} />
+    <strong>{t('impactTitle')}</strong>
+    <ul>{data.notes.map((item) => <li key={item.id}>{item.title}</li>)}</ul>
   </div>;
 }
 
-const GAP_SECTIONS = [
-  ['decisionsWithoutEvidence', 'Decisions without evidence', 'Nothing in the graph SUPPORTS these decisions.'],
-  ['decisionsWithoutChecks', 'Decisions without a check', 'No check VALIDATES these decisions.'],
-  ['notesWithoutEvidence', 'Notes without evidence', 'No evidence within two relationships.'],
-];
+const GAP_KEYS = ['decisionsWithoutEvidence', 'decisionsWithoutChecks', 'notesWithoutEvidence'];
 
 export function gapCount(gaps) {
-  return gaps ? GAP_SECTIONS.reduce((total, [key]) => total + gaps[key].length, 0) : 0;
+  return gaps ? GAP_KEYS.reduce((total, key) => total + gaps[key].length, 0) : 0;
 }
 
+/** Things that were decided or written without anything behind them yet. Only non-empty groups show. */
 export function GapsView({ gaps, error, pending, notes, onAskAgent, onOpenNote }) {
+  const t = useT();
   if (error) return <p className="muted-copy" role="alert">{error}</p>;
-  if (!gaps) return <p className="muted-copy">Looking for gaps…</p>;
+  if (!gaps) return <p className="muted-copy">{t('lookingForGaps')}</p>;
   const titles = new Map(notes.map((note) => [note.id, note.title]));
-  return <>
-    {GAP_SECTIONS.map(([key, heading, explanation]) => <section className="insight-card gap-section" key={key}>
-      <div className="insight-head"><SearchX size={16} /><strong>{heading}</strong><span className="graph-count">{gaps[key].length}</span></div>
-      <p className="muted-copy">{explanation}</p>
-      {gaps[key].length === 0 ? <p className="muted-copy">None. 🎉</p> : <ul className="gap-list">{gaps[key].map((gap) => <li key={gap.id}>
-        <div><strong>{gap.title}</strong>{gap.noteId && <button type="button" className="text-button" onClick={() => onOpenNote(gap.noteId)}>Open “{titles.get(gap.noteId)}”</button>}</div>
-        <button type="button" className="secondary-button" disabled={pending || !gap.noteId} title={gap.noteId ? undefined : 'Link a note to this decision first'} onClick={() => onAskAgent(key, gap.id)}><Sparkles size={14} /> Ask agent</button>
-      </li>)}</ul>}
-    </section>)}
-    <CypherBox cypher={gaps.cypher} label="Relate queries for these gaps" />
-  </>;
+  const groups = GAP_KEYS.filter((key) => gaps[key].length > 0);
+  return <section className="panel-section">
+    <p className="panel-hint">{t('gapsHint')}</p>
+    {groups.length === 0 ? <p className="muted-copy">{t('noGaps')}</p> : groups.map((key) => <div className="gap-group" key={key}>
+      <h3>{t(`gap_${key}`)}</h3>
+      <ul className="gap-list">{gaps[key].map((gap) => <li key={gap.id}>
+        <div><strong>{gap.title}</strong>{gap.noteId && <button type="button" className="text-button" onClick={() => onOpenNote(gap.noteId)}>{titles.get(gap.noteId)} <ArrowRight size={12} /></button>}</div>
+        <button type="button" className="secondary-button" disabled={pending || !gap.noteId} title={gap.noteId ? undefined : t('linkNoteFirst')} onClick={() => onAskAgent(key, gap.id)}><Sparkles size={14} /> {t('askAgent')}</button>
+      </li>)}</ul>
+    </div>)}
+  </section>;
 }
