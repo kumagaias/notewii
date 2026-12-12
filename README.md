@@ -1,6 +1,10 @@
 # Notewii Local
 
-**A quieter place for notes, with a review trail for local coding agents.** Notewii Local stores notes and their connected evidence, decisions, tasks and checks in a single Relate graph on your device. An agent can search connected context and propose a change. A person reviews and approves it before the note changes.
+**A quieter place for notes, with a review trail for local coding agents.** Notewii Local stores notes and their connected evidence, decisions, tasks and checks in a single Relate graph on your device. An agent gets the context connected to a page and proposes a change. Notewii checks every proposal, applies it automatically or after your approval (your choice), and records it in the graph.
+
+## Use case
+
+For people who keep notes and work with coding agents. An agent needs the right context, not the whole notebook, and you need to see what a change rests on. The relationships that matter are page to page, page to sub-page, database to row, and note to decision, evidence, check and review.
 
 ## Why Relate
 
@@ -9,14 +13,19 @@ A note is only trustworthy when you can see what it rests on: the decision it fo
 | Question in the app | Why it is a graph question | Relate query shape |
 | --- | --- | --- |
 | *Why this context?* What is this note connected to? | Mixed node types at different distances, with the path to each | `(note)-[*1..3]-(context)` with a hub-free path predicate |
-| *How is this connected to…* another note? | The shortest chain through any kind of node | `shortestPath((a)-[*..6]-(b))` |
 | *If you approve, check these related notes* | Notes that depend on the same decision or evidence | Variable-length path whose middle nodes must be knowledge (`ALL(n IN nodes(p)[1..-1] WHERE …)`) |
-| *Evidence gaps*: what is missing? | The absence of a pattern | `WHERE NOT EXISTS { (:Evidence)-[:SUPPORTS]->(decision) }` |
+| *What is confidential?* | Everything nested under a marked page, up to 20 levels deep | `(page)-[:CHILD_OF*1..20]->(marked)` and `(:Database)-[:HAS_ROW]->(page)` |
 | May the agent cite this? | Is the cited node reachable from the note? | The same neighbourhood query, used as a check |
 
-In a document store these become application-side joins. In SQL they become recursive CTEs over a polymorphic edge table. In Relate each one is a single Cypher pattern, and the app shows the exact query under **Relate query** next to every answer.
+In a document store these become application-side joins. In SQL they become recursive CTEs over a polymorphic edge table. In Relate each one is a Cypher pattern.
 
-**Why Relate's single-file mode in particular:** the graph engine runs in-process from one `.rl` file. There is no database server to install, no port to open and no account. The whole notebook, including its review history, is one local file you can back up or delete. That fits a privacy-first notebook, and it lets the app ship as one npm package (`npx github:kumagaias/notewii`). The local API is the only process that opens the writable database; the MCP bridge calls that API instead of opening the file a second time.
+### How it uses Relate
+
+- **Mode:** single file, embedded in the Node.js API through `@relate/relate`.
+- **What the graph models:** notes, databases, tasks, decisions, evidence, checks, proposals and review decisions, and the relationships between them.
+- **Where the data lives:** the persistent sample store is [`data/notewii.rl`](data/notewii.rl) in this repository. Your own workspace is a separate per-user file (paths under [Try it locally](#try-it-locally)).
+
+**Why this mode:** the graph engine runs in-process from one `.rl` file. There is no database server to install, no port to open and no account. The whole notebook, including its review history, is one local file you can back up or delete. That fits a privacy-first notebook, and it lets the app ship as one npm package (`npx notewii`). The local API is the only process that opens the writable database; the MCP bridge calls that API instead of opening the file a second time.
 
 ### How the graph is used
 
@@ -67,6 +76,8 @@ Demo mode opens a fresh copy of the fictional graph from `data/notewii.rl` in a 
 
 ## Let Notewii start your agent
 
+**Provider, model and keys:** the notebook, graph, search and sample proposal work without a model or a key. The agent chat uses the Codex CLI (OpenAI) or Claude Code (Anthropic) installed on your machine. Sign in or set your API key in that CLI, not in Notewii, which has no key field. Notewii does not choose a model: Claude Code uses its configured default, and Codex uses its built-in default because its user configuration is ignored.
+
 On first launch, Notewii asks whether it may start a local coding agent. Choose **Codex** or **Claude Code** (whichever is installed on your `PATH`), or **Not now**. You can change this later in **Settings** (bottom left). Type a message about the open note in the agent panel and send it: the message becomes a task for that note and Notewii starts the agent on this device for that task. A question gets an answer in the panel. A request to change the note becomes an edit that is applied automatically and recorded; turn off **Apply the agent's changes automatically** in Settings to review each one in **Needs your approval** first. Messages sent while the agent works wait under **Queue** and run next.
 
 Each run is limited:
@@ -97,11 +108,13 @@ Restart or refresh Codex, add a task to the local queue in the app, then paste t
 | `get_note_context` | Returns a note's neighbourhood with relationship paths and ids to cite. |
 | `search_connected_context` | Keyword search that returns matching notes and their nearby graph paths. |
 | `propose_note_update` | Creates a pending proposal with a rationale and graph-verified citations. |
+| `propose_new_page` | Proposes a new page, optionally inside the page the message came from. |
+| `propose_database_change` | Proposes a new database, or columns and rows in the database the message came from. |
 | `record_task_result` | Records a bounded outcome and checks for the task. |
 
 The tools cannot edit a note or approve a proposal. Review proposals in **Needs your approval**, where each citation shows the path that connects it to the note.
 
-This connects a local MCP process to the local app. **It does not guarantee that model inference is local.** Codex uses whichever model provider is configured in the user's Codex settings; that provider may receive the prompt and returned context. For a fully offline workflow, configure a local model provider first. The app itself has no cloud API, account, telemetry or hosted database.
+This connects a local MCP process to the local app. **It does not guarantee that model inference is local.** Codex and Claude Code use the model provider configured in their own settings; that provider may receive the prompt and returned context. For a fully offline workflow, configure a local model provider first. The app itself has no cloud API, account, telemetry or hosted database.
 
 ## How data moves
 
@@ -130,15 +143,11 @@ Run `npm run dev -- --demo` (or `npx notewii --demo`) so the sample graph is loa
 5. Create a database with the table icon. Add rows, set a status, and link a row to a note in **Related notes**: that is a `RELATES_TO` edge, so the row and the note now show up in each other's connected pages.
 6. Choose Codex or Claude Code in the agent panel and send a message about the open note. The agent runs on this device with the page's connected context; its change is applied automatically (turn that off in Settings to approve each one).
 7. Open a database page and ask the agent, for example, to add a column and fill it in, or ask from any page to make a new database of something. The agent proposes the columns and rows (`propose_database_change`) and Notewii creates them.
-
 8. Ask for a new page, for example “make a packing list as a page inside this one”: the agent proposes a new page (`propose_new_page`). What it does follows the message: a question gets an answer; a change, a new page or a database becomes a change it is allowed to make only on the page you sent it from.
+
 ## Reuse and AI disclosure
 
-This hackathon project reuses the author's Notewii name, icon, visual language and privacy-first notebook direction, then adapts the interface and adds a new local Relate graph and MCP review workflow. The earlier Notewii app and its source are licensed under Apache-2.0; this repository retains that license. Tailagent's local-agent coordination concept informed the product direction, but no Tailagent source code is included. OpenAI Codex assisted with implementation and documentation; the author is responsible for the code, licenses and submission.
-
-## Submission readiness
-
-The repository is public on GitHub with the `relate` topic. The official rules require it to stay public through judging and the winner announcement on December 17, 2026. A 1–2 minute demo video and the Devpost submission are still outstanding.
+This hackathon project reuses the author's Notewii name, icon, visual language and privacy-first notebook direction, then adapts the interface and adds a new local Relate graph and MCP review workflow. The earlier Notewii app and its source are licensed under Apache-2.0; this repository retains that license. Tailagent's local-agent coordination concept informed the product direction, but no Tailagent source code is included. OpenAI Codex and Anthropic Claude Code assisted significantly with implementation, review and documentation; the author is responsible for the code, licenses and submission.
 
 ## License
 
