@@ -79,7 +79,7 @@ Demo mode opens a fresh copy of the fictional graph from `data/notewii.rl` in a 
 
 **Provider, model and keys:** the notebook, graph, search and sample proposal work without a model or a key. The agent chat uses the Codex CLI (OpenAI) or Claude Code (Anthropic) installed on your machine. Sign in or set your API key in that CLI, not in Notewii, which has no key field. Pick a model in the agent panel or in Settings. With **Default model**, Claude Code uses its configured default, and Codex uses its built-in default because its user configuration is ignored.
 
-On first launch, Notewii asks whether it may start a local coding agent. Choose **Codex** or **Claude Code** (whichever is installed on your `PATH`), or **Not now**. You can change this later in **Settings** (bottom left). Type a message about the open note in the agent panel and send it: the message becomes a task for that note and Notewii starts the agent on this device for that task. A question gets an answer in the panel. A request to change the note becomes an edit that is applied automatically and recorded; turn off **Apply the agent's changes automatically** in Settings to review each one in **Needs your approval** first. Messages sent while the agent works wait under **Queue** and run next.
+On first launch, Notewii asks whether it may start a local coding agent. Choose **Codex** or **Claude Code** (whichever is installed on your `PATH`), or **Not now**. You can change this later in **Settings** (bottom left). Type a message about the open note in the agent panel and send it: the message becomes a task for that note and Notewii starts the agent on this device for that task. A question gets an answer in the panel. A request to change the note becomes an edit that is applied automatically and recorded; turn off **Apply changes automatically** in Settings to review each one in **Needs your approval** first. Messages sent while the agent works wait under **Queue** and run next.
 
 Each run is limited:
 
@@ -100,7 +100,7 @@ A workspace is a top-level page tied to a folder on your device. Create one from
 What the agent can do in the folder:
 
 - It works there only for messages and cards from the workspace page, its board or pages under it.
-- File changes are made directly, without an approval step, so use a folder under version control. With **Apply the agent's changes automatically** off, the folder is read-only for the agent.
+- File changes are made directly, without an approval step, so use a folder under version control. With **Apply changes automatically** off, the folder is read-only for the agent.
 - **Claude Code** gets file tools only (read, search, edit and write; no commands). `--restricted` keeps them inside the folder and ignores the project's own settings and hooks. `.env`, `.pem`, `.key` and `.auth-token` files are denied. It needs a Claude Code version with `--restricted`.
 - **Codex** runs in its `workspace-write` sandbox: it can run commands and change files in this folder only, with no network. Its sandbox does not limit reading, so it can read other files your account can read, including `.env` files.
 - File contents go to the agent's model provider as they are. Confidential pages and hidden words are protected in pages, not in files.

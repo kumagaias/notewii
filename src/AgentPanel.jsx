@@ -2,7 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, ChevronUp, FolderCode, Sparkles, Square, X } from 'lucide-react';
 import { ModelPicker, agentLabels } from './AgentRunner.jsx';
 import { Markdown } from './Markdown.jsx';
+import { PageIcon } from './PageTree.jsx';
 import { useT } from './i18n.js';
+
+/** Links to the pages and databases a message created or updated. */
+function ChangedPages({ task, pages, onOpen }) {
+  const t = useT();
+  const links = (task?.changed ?? []).map(({ id }) => pages.find((page) => page.id === id)).filter(Boolean);
+  if (!links.length) return null;
+  return <ul className="ai-links">{links.map((page) => <li key={page.id}><button type="button" onClick={() => onOpen({ kind: page.kind, id: page.id })}>
+    <PageIcon item={page} size={15} /><span>{page.title || t('untitled')}</span><small>{t(task.created.some(({ id }) => id === page.id) ? 'pageCreated' : 'pageUpdated')}</small>
+  </button></li>)}</ul>;
+}
 
 /**
  * The local agent panel: a plain chat. Each message becomes a queued task for the open note and
@@ -22,7 +33,9 @@ export function AgentPanel({ runner, tasks, pages, note, folder, onOpen, onSend,
   const isWaiting = (task) => task.status === 'queued' || task.status === 'in_progress';
   const history = ordered.filter((task) => !isWaiting(task)).slice(-6);
   const waiting = ordered.filter(isWaiting);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [run?.output]);
+  // The task the latest reply belongs to; the pages it changed are linked under that reply.
+  const answered = ordered.find((task) => task.id === run?.taskId);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [run?.output, answered?.changed.length]);
 
   async function submit(event) {
     event.preventDefault();
@@ -41,12 +54,12 @@ export function AgentPanel({ runner, tasks, pages, note, folder, onOpen, onSend,
     <div className="ai-messages" aria-live="polite">
       {(!run || run.state === 'idle') && history.length === 0 && <p className="ai-empty">{t('askAbout')}</p>}
       {history.map((task) => <div className="ai-user-message" key={task.id}><p>{task.prompt}</p><small>{t(`status_${task.status}`)}</small>
-        {task.created.map(({ kind, id }) => ({ kind, id, page: pages.find((page) => page.id === id) })).filter(({ page }) => page)
-          .map(({ kind, id, page }) => <button key={id} className="text-button" type="button" onClick={() => onOpen({ kind, id })}>{t('open', { title: page.title || t('untitled') })}</button>)}
+        {task.id !== run?.taskId && <ChangedPages task={task} pages={pages} onOpen={onOpen} />}
       </div>)}
       {run && run.state !== 'idle' && <article className="ai-answer">
         <div className="ai-answer-label">{agentLabels[run.agent] ?? 'Agent'}<span>{t(`runState_${run.state}`)}</span></div>
         {run.output.trim() ? <Markdown className="ai-answer-text markdown" text={run.output.trim()} /> : <p className="ai-empty">{running ? t('working') : t('noReply')}</p>}
+        <ChangedPages task={answered} pages={pages} onOpen={onOpen} />
         {run.log?.trim() && <details className="ai-log"><summary>{t('details')}</summary><pre>{run.log.trim().split('\n').slice(-40).join('\n')}</pre></details>}
       </article>}
       <div ref={endRef} />

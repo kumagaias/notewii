@@ -50,11 +50,10 @@ export function WorkspaceDialog({ page = null, onChoose, onSave, onRemove, onClo
     <form onSubmit={submit}>
       <header><h2 id="workspace-dialog-title">{page ? t('workspaceFolder') : t('newWorkspace')}</h2>
         <button className="icon-button" type="button" aria-label={t('close')} onClick={() => dialogRef.current?.close()}><X size={17} /></button></header>
-      <p className="dialog-copy">{t('workspaceHint')}</p>
+      <p className="dialog-copy">{t('workspaceHint')} {t('workspacePrivacy')}</p>
       <button ref={chooseRef} className="secondary-button" type="button" disabled={busy} onClick={() => void choose()}><FolderOpen size={16} /> {t('chooseFolder')}</button>
       <label>{t('folderPath')}<input value={path} maxLength={1024} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="/Users/you/project" onChange={(event) => setPath(event.target.value)} /></label>
       {error && <p className="dialog-error" role="alert">{error}</p>}
-      <p className="dialog-copy">{t('workspacePrivacy')}</p>
       <div className="dialog-actions">
         {page?.workspacePath && <button className="secondary-button danger-button" type="button" disabled={busy} onClick={() => void attempt(onRemove)}>{t('removeWorkspace')}</button>}
         <button className="primary-button" type="submit" disabled={busy || !path.trim()}>{t('useFolder')}</button>

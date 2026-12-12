@@ -40,6 +40,9 @@ test('auto-apply approves the run\'s proposal and the next queued message runs b
   const snapshot = store.snapshot();
   assert.equal(snapshot.notes.find((item) => item.id === note.id).body, 'Second draft.');
   assert.equal(snapshot.pendingCount, 0);
+  const task = snapshot.tasks.find((item) => item.id === first.id);
+  assert.deepEqual([task.created, task.changed], [[], [{ kind: 'note', id: note.id }]]);
+  assert.equal(runner.status().run.taskId, second.id);
 
   assert.throws(() => runner.setAutoApply('yes'), TypeError);
   assert.equal(runner.setAutoApply(false).autoApply, false);

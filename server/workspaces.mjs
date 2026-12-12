@@ -123,11 +123,16 @@ export function createWorkspaces({ run, inTransaction, databases, pageTree, crea
     return queued;
   }
 
-  /** For each task: the page it is about and the agent's latest recorded result. */
+  /** For each task: the page it is about, the agent's latest recorded result, and the pages and databases it made or changed. */
   function taskDetails() {
-    const details = new Map(run('MATCH (task:Task)-[:NEEDS_CONTEXT]->(page) RETURN task.id AS id, page.id AS pageId').map((row) => [row.id, { pageId: row.pageId, result: null }]));
+    const details = new Map(run('MATCH (task:Task)-[:NEEDS_CONTEXT]->(page) RETURN task.id AS id, page.id AS pageId').map((row) => [row.id, { pageId: row.pageId, result: null, changed: [] }]));
     for (const row of run('MATCH (task:Task)-[:HAS_RESULT]->(result:Result) RETURN task.id AS id, result.summary AS summary ORDER BY result.createdAt')) {
       if (details.has(row.id)) details.get(row.id).result = row.summary;
+    }
+    for (const row of run(`MATCH (task:Task)-[:HAS_PROPOSAL]->(p:Proposal {status: 'approved'})-[:PROPOSES_CHANGE_TO]->(page)
+      RETURN task.id AS id, page.id AS pageId, labels(page)[0] AS type ORDER BY p.createdAt`)) {
+      const changed = details.get(row.id)?.changed;
+      if (changed && !changed.some((page) => page.id === row.pageId)) changed.push({ kind: row.type === 'Database' ? 'database' : 'note', id: row.pageId });
     }
     return details;
   }

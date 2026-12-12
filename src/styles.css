@@ -189,7 +189,12 @@ h1, h2, h3 { color: var(--ink); font-weight: 750; }
 .ai-empty { margin: 0; color: var(--soft-muted); font-size: 15px; }
 .ai-user-message { display: grid; justify-items: end; gap: 3px; margin: 0 0 12px auto; max-width: 88%; }
 .ai-user-message p { margin: 0; border-radius: 12px 12px 4px 12px; padding: 8px 11px; background: var(--accent-soft); color: var(--ink); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ai-user-message .text-button { text-align: right; overflow-wrap: anywhere; }
+.ai-links { display: grid; gap: 6px; width: 100%; margin: 10px 0 0; padding: 0; list-style: none; }
+.ai-links button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; background: var(--panel); color: var(--ink); text-align: left; font-size: 14px; }
+.ai-links button:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.ai-links svg { flex: 0 0 auto; color: var(--accent); }
+.ai-links span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ai-links small { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
 .ai-user-message small { color: var(--soft-muted); font-size: 12px; }
 .ai-answer { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--canvas); }
 .ai-answer-label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; font-weight: 650; }
@@ -259,6 +264,9 @@ h1, h2, h3 { color: var(--ink); font-weight: 750; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .settings-section { display: grid; justify-items: start; gap: 9px; padding: 15px 0; border-top: 1px solid var(--line); }
 .settings-section h3 { margin: 0; font-size: 14px; }
+.settings-more { display: block; padding-bottom: 0; }
+.settings-more summary { color: var(--muted); cursor: pointer; font-size: 14px; font-weight: 600; }
+.settings-more > :not(summary) { margin-top: 10px; }
 .segmented-control { display: flex; flex-wrap: wrap; width: 100%; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .segmented-control button { min-height: 34px; border: 0; border-radius: 7px; padding: 5px 11px; background: transparent; color: var(--muted); font-size: 14px; }
 .segmented-control .selected { background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }

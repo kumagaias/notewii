@@ -21,7 +21,7 @@ export function ConfidentialNotice({ item }) {
   return <p className="confidential-notice"><Lock size={14} /> {t('confidentialNotice')}</p>;
 }
 
-/** Settings: the person's own sensitive terms, and what is detected without them. */
+/** Settings: the person's own sensitive terms. */
 export function PrivacySettings({ terms, onAdd, onRemove }) {
   const t = useT();
   const [value, setValue] = useState('');
@@ -41,6 +41,5 @@ export function PrivacySettings({ terms, onAdd, onRemove }) {
       <span>{term.value}</span>
       <button className="icon-button" type="button" aria-label={t('removeTerm', { term: term.value })} onClick={() => onRemove(term.id)}><X size={14} /></button>
     </li>)}</ul>}
-    <p className="dialog-copy">{t('privacyDetected')}</p>
   </div>;
 }

@@ -86,17 +86,15 @@ export function SettingsDialog({ runner, runnerError, onChoose, onChooseModel, o
                 title={missing ? (runner.supported ? t('notFound') : t('windowsUnsupported')) : undefined} onClick={() => onChoose(id)}>{id === 'off' ? t('off') : agentLabels[id]}</button>;
             })}
           </div>
-          <p className="dialog-copy">{t('agentHint')}</p>
           {agentLabels[runner.setting] && <label className="settings-field"><span>{t('model')}</span><ModelPicker runner={runner} agent={runner.setting} onChoose={onChooseModel} /></label>}
           <label className="settings-check"><input type="checkbox" checked={runner.autoApply} onChange={(event) => onAutoApply(event.target.checked)} /><span>{t('autoApply')}<small>{t('autoApplyHint')}</small></span></label>
         </>}
       </div>
       {children}
-      <div className="settings-section"><h3>MCP</h3>
-        <p className="dialog-copy">{t('ownSession')}</p>
+      <details className="settings-section settings-more"><summary>{t('ownSession')}</summary>
         <code className="settings-code">{mcpCommand}</code>
         <button className="text-button" type="button" onClick={onCopyHandoff}>{t('copyHandoff')}</button>
-      </div>
+      </details>
     </section>
   </div>;
 }

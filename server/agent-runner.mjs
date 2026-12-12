@@ -187,11 +187,11 @@ export function createAgentRunner({
   }
 
   function status() {
-    const { state, agent, startedAt, finishedAt, exitCode, output, log } = run;
+    const { state, agent, taskId = null, startedAt, finishedAt, exitCode, output, log } = run;
     const settings = readSettings(settingsPath);
     const models = listModels();
     return { supported, setting: settings.agent, autoApply: settings.autoApply, available: available(),
-      models, model: Object.fromEntries(Object.keys(AGENTS).map((id) => [id, modelFor(id, models)])), run: { state, agent, startedAt, finishedAt, exitCode, output, log } };
+      models, model: Object.fromEntries(Object.keys(AGENTS).map((id) => [id, modelFor(id, models)])), run: { state, agent, taskId, startedAt, finishedAt, exitCode, output, log } };
   }
 
   function setAgent(agent) {
@@ -245,7 +245,7 @@ export function createAgentRunner({
     const { command, args } = buildAgentCommand(agent, { executable, nodePath, mcpScript, apiUrl, workDir, taskId, autoApply: readSettings(settingsPath).autoApply, model: modelFor(agent), folder });
     const childEnv = { ...env, NO_COLOR: '1' };
     delete childEnv.CLAUDECODE;
-    run = { state: 'running', agent, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, output: '', log: '' };
+    run = { state: 'running', agent, taskId, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, output: '', log: '' };
     const current = run;
     const finish = (state, exitCode, note = '') => {
       if (current !== run || run.state !== 'running') return;
