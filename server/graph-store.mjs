@@ -157,7 +157,14 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
       ORDER BY CASE p.status WHEN 'pending' THEN 0 ELSE 1 END, p.createdAt DESC`);
     const citations = proposalCitations(run, proposals.filter((proposal) => proposal.status === 'pending'));
     for (const proposal of proposals) proposal.citations = citations.get(proposal.id) ?? [];
-    proposals.push(...databaseProposals.listProposals(), ...pageProposals.listProposals());
+    const additions = [...databaseProposals.listProposals(), ...pageProposals.listProposals()];
+    proposals.push(...additions);
+    // The pages and databases each message led to, so the app can open them.
+    for (const task of tasks) {
+      task.created = additions.filter((item) => item.taskId === task.id && item.status === 'approved' && item.createdId)
+        .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+        .map((item) => ({ kind: item.kind === 'database' ? 'database' : 'note', id: item.createdId }));
+    }
     proposals.sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || String(b.createdAt).localeCompare(String(a.createdAt)));
     const nodes = run(`MATCH (n) RETURN n.id AS id, labels(n)[0] AS type,
       coalesce(n.title, n.name, n.summary, n.quote, n.result) AS title`);

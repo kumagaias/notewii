@@ -149,11 +149,13 @@ test('an agent can propose a new page, as a sub-page only of the page it was sen
   store.decideProposal(proposal.id, 'approved');
   const page = store.snapshot().notes.find((item) => item.title === 'Packing list');
   assert.deepEqual([page.body, page.parentId], ['- passport', parent.id]);
+  assert.deepEqual(store.snapshot().tasks.find((item) => item.id === task.id).created, [{ kind: 'note', id: page.id }]);
 
   const database = store.createDatabase({ title: 'Table' });
   const dbTask = store.createTask({ title: 'x', prompt: 'x', databaseId: database.id });
   store.getNextTask({ taskId: dbTask.id });
   assert.throws(() => store.proposeNewPage({ taskId: dbTask.id, title: 'x', rationale: 'x', pageTitle: 'x', asSubpage: true }), /only be created under the page/);
   for (let index = 0; index < 5; index += 1) store.proposeNewPage({ taskId: dbTask.id, title: 'x', rationale: 'x', pageTitle: `Page ${index}` });
+  assert.deepEqual(store.snapshot().tasks.find((item) => item.id === dbTask.id).created, [], 'nothing is created before approval');
   assert.throws(() => store.proposeNewPage({ taskId: dbTask.id, title: 'x', rationale: 'x', pageTitle: 'One too many' }), (error) => error.status === 429);
 });

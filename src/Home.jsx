@@ -1,4 +1,4 @@
-import { ArrowUpRight, Clock3, FileText, Heart, Lock, Plus, Search, Table2 } from 'lucide-react';
+import { ArrowUpRight, Clock3, FileText, Heart, Lock, Plus, Search, Database } from 'lucide-react';
 import { useLocale, useT } from './i18n.js';
 import { buildTree } from './PageTree.jsx';
 
@@ -6,7 +6,7 @@ const RECENT_COUNT = 4;
 
 export function PageIcon({ item, size = 16 }) {
   if (item.confidential) return <Lock size={size} />;
-  return item.kind === 'database' ? <Table2 size={size} /> : <FileText size={size} />;
+  return item.kind === 'database' ? <Database size={size} /> : <FileText size={size} />;
 }
 
 /** Every page, database row and database as one list of things that can be opened. */

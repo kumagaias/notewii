@@ -166,10 +166,13 @@ export function createDatabaseProposals({ run, inTransaction, now, agentId, data
   }
 
   function listProposals() {
-    return run(`MATCH (:Task)-[:HAS_PROPOSAL]->(p:Proposal {kind: 'database'}) OPTIONAL MATCH (p)-[:PROPOSES_CHANGE_TO]->(d:Database)
-      RETURN p.id AS id, p.title AS title, p.rationale AS rationale, p.status AS status, p.createdAt AS createdAt,
+    return run(`MATCH (task:Task)-[:HAS_PROPOSAL]->(p:Proposal {kind: 'database'}) OPTIONAL MATCH (p)-[:PROPOSES_CHANGE_TO]->(d:Database)
+      RETURN task.id AS taskId, p.id AS id, p.title AS title, p.rationale AS rationale, p.status AS status, p.createdAt AS createdAt,
         p.changes AS changes, d.id AS databaseId, d.title AS databaseTitle`)
-      .map((row) => ({ ...row, kind: 'database', changes: JSON.parse(row.changes), citations: [] }));
+      .map((row) => {
+        const changes = JSON.parse(row.changes);
+        return { ...row, kind: 'database', changes, createdId: changes.newDatabase ? row.databaseId : null, citations: [] };
+      });
   }
 
   return { propose, approve, listProposals };

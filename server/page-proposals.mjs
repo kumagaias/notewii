@@ -75,8 +75,8 @@ export function createPageProposals({ run, inTransaction, now, agentId, createNo
   }
 
   function listProposals() {
-    return run(`MATCH (:Task)-[:HAS_PROPOSAL]->(p:Proposal {kind: 'page'})
-      RETURN p.id AS id, p.title AS title, p.rationale AS rationale, p.status AS status, p.createdAt AS createdAt, p.changes AS changes`)
+    return run(`MATCH (task:Task)-[:HAS_PROPOSAL]->(p:Proposal {kind: 'page'}) OPTIONAL MATCH (p)-[:PROPOSES_CHANGE_TO]->(n:Note)
+      RETURN task.id AS taskId, n.id AS createdId, p.id AS id, p.title AS title, p.rationale AS rationale, p.status AS status, p.createdAt AS createdAt, p.changes AS changes`)
       .map((row) => ({ ...row, kind: 'page', changes: JSON.parse(row.changes), citations: [] }));
   }
 

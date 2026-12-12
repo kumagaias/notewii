@@ -189,6 +189,7 @@ h1, h2, h3 { color: var(--ink); font-weight: 750; }
 .ai-empty { margin: 0; color: var(--soft-muted); font-size: 15px; }
 .ai-user-message { display: grid; justify-items: end; gap: 3px; margin: 0 0 12px auto; max-width: 88%; }
 .ai-user-message p { margin: 0; border-radius: 12px 12px 4px 12px; padding: 8px 11px; background: var(--accent-soft); color: var(--ink); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-user-message .text-button { text-align: right; overflow-wrap: anywhere; }
 .ai-user-message small { color: var(--soft-muted); font-size: 12px; }
 .ai-answer { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--canvas); }
 .ai-answer-label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; font-weight: 650; }

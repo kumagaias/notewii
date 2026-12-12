@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check, ChevronDown, Clock3, FilePlus2, History, House, LoaderCircle,
-  PanelLeftClose, PanelLeftOpen, Search, Settings2, ShieldCheck, Sparkles, Table2,
+  PanelLeftClose, PanelLeftOpen, Search, Settings2, ShieldCheck, Sparkles, Database,
 } from 'lucide-react';
 import { BodyEditor, RelatedPages } from './NoteBody.jsx';
 import { ProposalCard } from './ProposalCard.jsx';
@@ -240,6 +240,18 @@ export default function App() {
   const chatPage = current?.kind === 'database' ? { databaseId: current.database.id, title: current.database.title, confidential: current.database.confidential }
       : activeNote ? { noteId: activeNote.id, title: activeNote.title, confidential: activeNote.confidential } : null;
 
+  // When a message sent from the open page led to a new page or database, show it. Someone who has
+  // moved on or is typing is not interrupted; the chat keeps a button that opens it.
+  const sentFrom = useRef(new Map());
+  useEffect(() => {
+    for (const task of snapshot?.tasks ?? []) {
+      if (!sentFrom.current.has(task.id) || ['queued', 'in_progress', 'waiting_approval'].includes(task.status)) continue;
+      const pageId = sentFrom.current.get(task.id);
+      sentFrom.current.delete(task.id);
+      if (task.created.length && view === 'page' && pageItem?.id === pageId && !dirty.current && !modalOpen) open(task.created[0]);
+    }
+  }, [snapshot]);
+
   // A chat message becomes a queued task for the open page, then the chosen local agent starts on it.
   async function sendMessage(message) {
     if (!chatPage) return false;
@@ -247,6 +259,7 @@ export default function App() {
     const { title, confidential, ...target } = chatPage;
     const started = await run(async () => {
       const { task } = await api('/api/tasks', { method: 'POST', body: { title: message.slice(0, 160), prompt: message, ...target } });
+      sentFrom.current.set(task.id, pageItem.id);
       // While the agent is busy the message waits in the queue; the next run picks it up.
       if (runner?.run.state === 'running') return runner;
       return api('/api/runner/runs', { method: 'POST', body: { taskId: task.id } });
@@ -292,8 +305,8 @@ export default function App() {
           </nav>
           <SidebarFavorites items={favoriteItems(openableItems(notes, databases))} isActive={isOpen} onOpen={open} />
           <div className="sidebar-section-head"><span>{t('pages')}</span><div>
-            <button className="icon-button" type="button" aria-label={t('newDatabase')} title={t('newDatabase')} onClick={() => void createDatabase()}><Table2 size={15} /></button>
-            <button className="icon-button" type="button" aria-label={t('newNote')} title={t('newNote')} onClick={() => void createNote(null)}><FilePlus2 size={15} /></button>
+            <button className="icon-button has-tip" type="button" aria-label={t('newDatabase')} data-tip={t('newDatabase')} onClick={() => void createDatabase()}><Database size={15} /></button>
+            <button className="icon-button has-tip" type="button" aria-label={t('newNote')} data-tip={t('newNote')} onClick={() => void createNote(null)}><FilePlus2 size={15} /></button>
           </div></div>
           <div className="page-tree">
             <PageTree pages={pages} databases={databases} notes={notes} onOpen={open} onMove={(id, parentId, index) => void movePage(id, parentId, index)} onAddChild={(id) => void createNote(id)}
@@ -343,7 +356,7 @@ export default function App() {
         </div>
       </main>
 
-      {panelOpen && !isHome && <div className="panel-slot" inert={modalOpen}><AgentPanel runner={runner} tasks={snapshot?.tasks} note={chatPage} onSend={sendMessage} onStop={() => void run(() => api('/api/runner/stop', { method: 'POST', body: {} }).then(setRunner))} onChooseAgent={(agent) => void chooseAgent(agent)} onChooseModel={(agent, model) => void chooseModel(agent, model)} onOpenSettings={() => setSettingsOpen(true)} onClose={() => setPanelOpen(false)} /></div>}
+      {panelOpen && !isHome && <div className="panel-slot" inert={modalOpen}><AgentPanel runner={runner} tasks={snapshot?.tasks} pages={openableItems(notes, databases)} onOpen={open} note={chatPage} onSend={sendMessage} onStop={() => void run(() => api('/api/runner/stop', { method: 'POST', body: {} }).then(setRunner))} onChooseAgent={(agent) => void chooseAgent(agent)} onChooseModel={(agent, model) => void chooseModel(agent, model)} onOpenSettings={() => setSettingsOpen(true)} onClose={() => setPanelOpen(false)} /></div>}
       {searchOpen && <SearchDialog api={api} notes={notes} version={graphVersion} onOpenNote={(id) => open({ kind: 'note', id })} onClose={() => setSearchOpen(false)} />}
       {settingsOpen && <SettingsDialog runner={runner} runnerError={runnerError} onChoose={(agent) => void chooseAgent(agent)} onChooseModel={(agent, model) => void chooseModel(agent, model)} onAutoApply={(autoApply) => void run(() => api('/api/runner/settings', { method: 'POST', body: { autoApply } }).then(setRunner))} onLocale={setLocale} onCopyHandoff={() => void copyHandoff()} onClose={() => setSettingsOpen(false)}>
         <PrivacySettings terms={snapshot?.sensitiveTerms ?? []} onAdd={(value) => run(() => api('/api/privacy/terms', { method: 'POST', body: { value } }))}

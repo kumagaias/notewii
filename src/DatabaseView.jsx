@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Plus, Table2, X } from 'lucide-react';
+import { ArrowUpRight, Plus, Database, X } from 'lucide-react';
 import { useT } from './i18n.js';
 import { PropertyDialog } from './PropertyDialog.jsx';
 
@@ -49,7 +49,7 @@ export function DatabaseView({ database, notes, onRename, onUpdateProperty, onAd
   const rows = database.rowIds.map((id) => notes.find((note) => note.id === id)).filter(Boolean);
   return <section className="database-view">
     <div className="db-topline">
-      <span className="db-icon" aria-hidden="true"><Table2 size={22} /></span>
+      <span className="db-icon" aria-hidden="true"><Database size={22} /></span>
       <input className="page-title-input" aria-label={t('title')} value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)}
         onBlur={() => { if (title.trim() && title !== database.title) onRename(title.trim()); }} />
     </div>

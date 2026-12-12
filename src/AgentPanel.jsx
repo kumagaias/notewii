@@ -8,7 +8,7 @@ import { useT } from './i18n.js';
  * The local agent panel: a plain chat. Each message becomes a queued task for the open note and
  * starts the chosen agent on this device; its proposals still wait for approval.
  */
-export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent, onChooseModel, onOpenSettings, onClose }) {
+export function AgentPanel({ runner, tasks, pages, note, onOpen, onSend, onStop, onChooseAgent, onChooseModel, onOpenSettings, onClose }) {
   const t = useT();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -40,7 +40,10 @@ export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent,
     </header>
     <div className="ai-messages" aria-live="polite">
       {(!run || run.state === 'idle') && history.length === 0 && <p className="ai-empty">{t('askAbout')}</p>}
-      {history.map((task) => <div className="ai-user-message" key={task.id}><p>{task.prompt}</p><small>{t(`status_${task.status}`)}</small></div>)}
+      {history.map((task) => <div className="ai-user-message" key={task.id}><p>{task.prompt}</p><small>{t(`status_${task.status}`)}</small>
+        {task.created.map(({ kind, id }) => ({ kind, id, page: pages.find((page) => page.id === id) })).filter(({ page }) => page)
+          .map(({ kind, id, page }) => <button key={id} className="text-button" type="button" onClick={() => onOpen({ kind, id })}>{t('open', { title: page.title || t('untitled') })}</button>)}
+      </div>)}
       {run && run.state !== 'idle' && <article className="ai-answer">
         <div className="ai-answer-label">{agentLabels[run.agent] ?? 'Agent'}<span>{t(`runState_${run.state}`)}</span></div>
         {run.output.trim() ? <Markdown className="ai-answer-text markdown" text={run.output.trim()} /> : <p className="ai-empty">{running ? t('working') : t('noReply')}</p>}
