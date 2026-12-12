@@ -14,6 +14,13 @@ export function assertProposalBudget(run, taskId) {
   }
 }
 
+/** The pages and databases one task led to, oldest first. */
+export function createdBy(taskId, proposals) {
+  return proposals.filter((item) => item.taskId === taskId && item.status === 'approved' && item.createdId)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+    .map((item) => ({ kind: item.kind === 'database' ? 'database' : 'note', id: item.createdId }));
+}
+
 function text(value, field, max, { required = true } = {}) {
   if (typeof value !== 'string') throw new TypeError(`${field} must be text`);
   const trimmed = value.trim();
@@ -25,9 +32,11 @@ function text(value, field, max, { required = true } = {}) {
 export function createPageProposals({ run, inTransaction, now, agentId, createNote, movePage }) {
   function taskPage(taskId) {
     const task = run(`MATCH (task:Task {id: $taskId}) OPTIONAL MATCH (task)-[:NEEDS_CONTEXT]->(page)
-      RETURN task.status AS status, labels(page)[0] AS pageType, page.id AS pageId`, { taskId })[0];
+      OPTIONAL MATCH (d:Database)-[:HAS_ROW]->(page) OPTIONAL MATCH (d)-[:CHILD_OF]->(above:Note)
+      RETURN task.status AS status, labels(page)[0] AS pageType, page.id AS pageId, d.id AS databaseId, above.id AS aboveId`, { taskId })[0];
     if (!task) throw new Error('The task is unavailable.');
-    return task;
+    // Pages cannot sit inside a database row, so a sub-page asked for there goes next to its database.
+    return { ...task, parentId: task.databaseId ? task.aboveId ?? null : task.pageId };
   }
 
   function propose({ taskId, title, rationale, pageTitle, body = '', asSubpage = false }) {
@@ -49,7 +58,7 @@ export function createPageProposals({ run, inTransaction, now, agentId, createNo
       SET task.status = 'waiting_approval', task.updatedAt = $now, agent.lastSeenAt = $now
       RETURN proposal.id AS id`, {
       taskId: cleanTaskId, agentId, id, title: text(title, 'title', 160), rationale: text(rationale, 'rationale', 1200),
-      changes: JSON.stringify({ ...page, parentId: page.asSubpage ? task.pageId : null }), now: timestamp,
+      changes: JSON.stringify({ ...page, parentId: page.asSubpage ? task.parentId : null }), now: timestamp,
     });
     return { id, kind: 'page', status: 'pending', page };
   }

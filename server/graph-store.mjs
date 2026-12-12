@@ -6,7 +6,8 @@ import { addKnowledge, connectionPath, graphGaps, noteHistory, noteImpact } from
 import { createDatabaseProposals } from './database-proposals.mjs';
 import { createPageTree } from './page-tree.mjs';
 import { createPrivacy } from './privacy.mjs';
-import { assertProposalBudget, createPageProposals } from './page-proposals.mjs';
+import { createWorkspaces } from './workspaces.mjs';
+import { assertProposalBudget, createPageProposals, createdBy } from './page-proposals.mjs';
 import { createDatabaseStore, parseRowValues } from './database-store.mjs';
 import { noteContext, proposalCitations, searchContext as searchGraphContext, syncWikiLinks, validateCitations } from './graph-context.mjs';
 
@@ -148,7 +149,7 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
   function snapshot() {
     const workspace = rowOrNull(run('MATCH (w:Workspace {id: $id}) RETURN w.id AS id, w.name AS name', { id: WORKSPACE_ID }));
     const notes = run(`MATCH (n:Note) OPTIONAL MATCH (d:Database)-[:HAS_ROW]->(n)
-      RETURN n.id AS id, n.title AS title, n.body AS body, n.values AS values, d.id AS databaseId, n.updatedAt AS updatedAt, n.favorite AS favorite ORDER BY n.title`)
+      RETURN n.id AS id, n.title AS title, n.body AS body, n.values AS values, d.id AS databaseId, n.updatedAt AS updatedAt, n.favorite AS favorite, n.workspacePath AS workspacePath ORDER BY n.title`)
       .map((note) => ({ ...note, favorite: note.favorite === true, values: parseRowValues(note.values) }));
     const tasks = run('MATCH (t:Task) RETURN t.id AS id, t.title AS title, t.prompt AS prompt, t.status AS status, t.createdAt AS createdAt ORDER BY t.createdAt DESC');
     const proposals = run(`MATCH (p:Proposal)-[:PROPOSES_CHANGE_TO]->(n:Note)
@@ -160,11 +161,8 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     const additions = [...databaseProposals.listProposals(), ...pageProposals.listProposals()];
     proposals.push(...additions);
     // The pages and databases each message led to, so the app can open them.
-    for (const task of tasks) {
-      task.created = additions.filter((item) => item.taskId === task.id && item.status === 'approved' && item.createdId)
-        .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
-        .map((item) => ({ kind: item.kind === 'database' ? 'database' : 'note', id: item.createdId }));
-    }
+    const work = workspaces.taskDetails();
+    for (const task of tasks) Object.assign(task, { created: createdBy(task.id, additions) }, work.get(task.id));
     proposals.sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || String(b.createdAt).localeCompare(String(a.createdAt)));
     const nodes = run(`MATCH (n) RETURN n.id AS id, labels(n)[0] AS type,
       coalesce(n.title, n.name, n.summary, n.quote, n.result) AS title`);
@@ -194,7 +192,8 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
   const databases = createDatabaseStore({ run, inTransaction, now, workspaceId: WORKSPACE_ID });
   const pageTree = createPageTree({ run, inTransaction });
   const privacy = createPrivacy({ run, inTransaction, now, workspaceId: WORKSPACE_ID });
-  const databaseProposals = createDatabaseProposals({ run, inTransaction, now, agentId: AGENT_ID, databases });
+  const workspaces = createWorkspaces({ createNote: (page) => createNote(page), createTask: (task) => createTask(task), run, inTransaction, databases, pageTree, dataDirectory: dirname(resolvedPath) });
+  const databaseProposals = createDatabaseProposals({ boardOf: workspaces.boardOf, run, inTransaction, now, agentId: AGENT_ID, databases });
   const pageProposals = createPageProposals({ run, inTransaction, now, agentId: AGENT_ID, createNote: (page) => createNote(page), movePage: pageTree.movePage });
 
   function createNote({ title, body = '' }) {
@@ -317,14 +316,11 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     const { pageType, pageId, ...task } = row;
     if (pageType === 'Database') {
       // A database page: hand over its columns and rows so the agent can add or fill them in.
-      const database = databases.listDatabases().find((item) => item.id === pageId);
-      const rows = run(`MATCH (:Database {id: $id})-[:HAS_ROW]->(n:Note) RETURN n.id AS id, n.title AS title, n.values AS values
-        ORDER BY n.createdAt LIMIT 100`, { id: pageId }).map((item) => ({ ...item, values: parseRowValues(item.values) }));
-      return { id: task.id, title: task.title, prompt: task.prompt, status: task.status, notice: UNTRUSTED_NOTICE,
-        database: { id: database.id, title: database.title, properties: database.properties, rows } };
+      return { id: task.id, title: task.title, prompt: task.prompt, status: task.status, notice: UNTRUSTED_NOTICE, database: databases.databaseForAgent(pageId) };
     }
     // Hand the agent the note's graph neighbourhood so it can cite evidence without a keyword search.
-    return { ...task, notice: UNTRUSTED_NOTICE, noteId: pageId, context: noteContext(run, pageId)?.items ?? [] };
+    const boardId = workspaces.boardOf(pageId);
+    return { ...task, notice: UNTRUSTED_NOTICE, noteId: pageId, context: noteContext(run, pageId)?.items ?? [], ...(boardId ? { database: databases.databaseForAgent(boardId) } : {}) };
   }
 
   function createProposal({ taskId, noteId, title, body, rationale, proposedTitle, citedNodeIds = [] }) {
@@ -486,5 +482,5 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     database.checkpoint();
   }
 
-  return { ...databases, privacy, movePage: pageTree.movePage, setFavorite: pageTree.setFavorite, proposeDatabaseChange: databaseProposals.propose, proposeNewPage: pageProposals.propose, nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
+  return { ...databases, privacy, movePage: pageTree.movePage, setWorkspace: workspaces.setWorkspace, folderForTask: workspaces.folderForTask, queueTodoCards: workspaces.queueTodoCards, setFavorite: pageTree.setFavorite, proposeDatabaseChange: workspaces.following(databaseProposals.propose), proposeNewPage: workspaces.following(pageProposals.propose), nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask: workspaces.following(getNextTask), createProposal: workspaces.following(createProposal), recordTaskResult: workspaces.following(recordTaskResult), decideProposal: workspaces.following(decideProposal), markAgentSeen };
 }

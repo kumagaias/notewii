@@ -76,7 +76,7 @@ export function validateDatabaseChange(change, readDatabase) {
   return clean;
 }
 
-export function createDatabaseProposals({ run, inTransaction, now, agentId, databases }) {
+export function createDatabaseProposals({ run, inTransaction, now, agentId, databases, boardOf }) {
   function readDatabase(databaseId) {
     const database = databases.listDatabases().find((item) => item.id === databaseId);
     if (!database) throw Object.assign(new Error('The selected database is unavailable.'), { status: 404 });
@@ -95,10 +95,11 @@ export function createDatabaseProposals({ run, inTransaction, now, agentId, data
   }
 
   // A task may change only the page the person sent it from. From a database page that is that
-  // database; from a note it can create a new database but not change an existing one. So text
+  // database; from a note it can create a new database but not change an existing one, except the board of
+  // the workspace page it was sent from. So text
   // planted in some other page cannot steer the agent into editing a database nobody opened.
   function checkScope(task, clean) {
-    if (clean.databaseId && !(task.pageType === 'Database' && task.pageId === clean.databaseId)) {
+    if (clean.databaseId && !(task.pageType === 'Database' && task.pageId === clean.databaseId) && boardOf(task.pageId) !== clean.databaseId) {
       throw Object.assign(new Error('This task can change only the database it was sent from. Open that database and ask there.'), { status: 403 });
     }
   }

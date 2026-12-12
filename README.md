@@ -39,6 +39,7 @@ In a document store these become application-side joins. In SQL they become recu
 | Review lineage | Approval records a `ReviewDecision`, applies the change only if the note has not changed since the proposal (revision hash), and links the note `SUPPORTED_BY` the cited evidence. |
 | Page tree | Drag pages and databases in the sidebar to reorder them or nest them under a page. Nesting is a `CHILD_OF` edge, so a page's parent and sub-pages are part of its connected context. |
 | **Private information** stays on the device | Mark a page confidential and Relate finds everything under it (`CHILD_OF*`, `HAS_ROW`) in one query; none of it, not even its title in a `[[link]]` elsewhere, is sent to the agent, and context paths that pass through it are dropped. Your own sensitive words and detected emails, phone numbers, card numbers, ID numbers and API keys become placeholders such as `⟦EMAIL_1a2b3c4d⟧` before anything leaves, and are matched back when the agent's change returns. |
+| Workspaces | A top-level page can point to a folder on your device. Its board is a `Database` under the page (`CHILD_OF`), and each card is a note, so a card's tasks, results and proposals stay connected to it. |
 | Page databases | A database is a `Database` node with `HAS_ROW` edges to its rows. Each row is an ordinary note, so agents and context see it. A relation column is stored as `RELATES_TO` edges, so Relate traverses it like any other link. |
 
 ## Try it locally
@@ -82,11 +83,28 @@ On first launch, Notewii asks whether it may start a local coding agent. Choose 
 
 Each run is limited:
 
-- Notewii uses a fixed command line. Nothing you type in the browser is passed as an argument, and no shell is used.
-- The agent runs in an empty temporary folder that is removed afterwards. It may run for up to 10 minutes, one run at a time, and you can stop it.
-- The only MCP server it gets is Notewii's. Claude Code runs with no built-in tools (`--tools ""`, `--strict-mcp-config`, `--permission-mode dontAsk`). Codex runs `exec` in the read-only sandbox with `--ignore-user-config`, and plugins, apps, browser use, computer use, sub-agents, image generation and web search turned off. Its own sign-in is still used.
-- The agent can only propose through the Notewii tools. Only the app applies a proposal: automatically when you leave auto-apply on (the default), or when you approve it. The agent cannot change that setting, and every applied change keeps its review record.
+- Notewii uses a fixed command line and no shell. The only choices from the app that reach it are a model from the list and a workspace folder you set.
+- Outside a workspace, the agent runs in an empty temporary folder that is removed afterwards. It may run for up to 10 minutes, one run at a time, and you can stop it.
+- The only MCP server it gets is Notewii's. Outside a workspace, Claude Code runs with no built-in tools (`--tools ""`, `--strict-mcp-config`, `--permission-mode dontAsk`). Codex runs `exec` in the read-only sandbox with `--ignore-user-config`, and plugins, apps, browser use, computer use, sub-agents, image generation and web search turned off. Its own sign-in is still used.
+- The agent can change pages only by proposing through the Notewii tools. Only the app applies a proposal: automatically when you leave auto-apply on (the default), or when you approve it. The agent cannot change that setting, and every applied change keeps its review record.
 - The agent uses your own sign-in and model provider. A run may count against your plan or bill your account. Starting agents from Notewii is not available on Windows yet; connect through MCP instead.
+
+## Workspaces: let the agent work on a folder
+
+A workspace is a top-level page tied to a folder on your device. Create one from **Home** or the sidebar, or use **Set a folder** on a top-level page. Pick the folder in the system dialog (macOS, or Linux with `zenity`) or type its full path. The page moves to **Workspaces** in the sidebar and gets a Kanban board: **Todo**, **In progress**, **Needs approval** and **Done**. Pages can sit under it like any other page.
+
+- **Todo runs by itself.** When an agent is chosen, it takes the cards in Todo one at a time, moves each to In progress and then to Done. A card it could not finish goes to Needs approval with its reason and is not retried until you move it back to Todo. Each card is an agent run on your plan. Up to 20 queued tasks follow the first run before it pauses.
+- Select a card for its details and the agent's result. Drag cards between columns, or change the column in the card.
+- Ask from the workspace page to have the agent plan the work: it can add cards to this board.
+
+What the agent can do in the folder:
+
+- It works there only for messages and cards from the workspace page, its board or pages under it.
+- File changes are made directly, without an approval step, so use a folder under version control. With **Apply the agent's changes automatically** off, the folder is read-only for the agent.
+- **Claude Code** gets file tools only (read, search, edit and write; no commands). `--restricted` keeps them inside the folder and ignores the project's own settings and hooks. `.env`, `.pem`, `.key` and `.auth-token` files are denied. It needs a Claude Code version with `--restricted`.
+- **Codex** runs in its `workspace-write` sandbox: it can run commands and change files in this folder only, with no network. Its sandbox does not limit reading, so it can read other files your account can read, including `.env` files.
+- File contents go to the agent's model provider as they are. Confidential pages and hidden words are protected in pages, not in files.
+- Notewii refuses your home folder as a whole, hidden folders in it, `~/Library` and its own data folder.
 
 ## Connect your own agent session
 

@@ -34,20 +34,50 @@ export function createWorkspaceRunner({ store, settingsPath, logger = console, e
     settingsPath,
     env,
     hasQueuedTask: (taskId) => hasQueuedTask(store, taskId),
+    folderForTask: (taskId) => (taskId ? store.folderForTask(taskId) : null),
     onFinish: ({ taskId, state, apiUrl }) => {
+      // An agent that ended without recording a result leaves its claimed task open; close it so nothing looks in progress.
+      const unfinished = Boolean(taskId) && store.snapshot().tasks.find((task) => task.id === taskId)?.status === 'in_progress';
+      if (unfinished) {
+        const summary = { succeeded: 'Finished.', stopped: 'Stopped in Notewii.' }[state] ?? 'The run ended before the agent finished.';
+        store.recordTaskResult({ taskId, status: state === 'succeeded' ? 'succeeded' : 'failed', summary });
+      }
       if (taskId && runner.status().autoApply) {
         for (const proposalId of store.pendingProposalIds(taskId)) {
           try { store.decideProposal(proposalId, 'approved', 'Applied automatically (auto-apply is on).'); } catch (error) { logger.error?.(`auto-apply skipped: ${error.message}`); }
         }
       }
-      const next = state === 'succeeded' ? store.nextQueuedTaskId() : null;
-      if (!next || chained >= MAX_CHAINED_RUNS) { chained = 0; return; }
+      if (ready()) store.queueTodoCards();
+      // One task that failed on its own does not hold up the rest. A run that never claimed its task
+      // (signed out, for example) or that the person stopped does.
+      const goOn = state === 'succeeded' || (state === 'failed' && unfinished);
+      const next = goOn ? store.nextQueuedTaskId() : null;
+      // A task the agent never claimed is not started again right away.
+      if (!next || next === taskId || chained >= MAX_CHAINED_RUNS) { chained = 0; return; }
       chained += 1;
-      try { runner.start({ apiUrl, taskId: next }); } catch (error) { chained = 0; logger.error?.(`next task not started: ${error.message}`); }
+      startNext(apiUrl, next);
     },
     ...options,
   });
-  return runner;
+  const ready = () => { const { setting, available } = runner.status(); return Boolean(setting && available[setting]); };
+  function startNext(apiUrl, taskId) {
+    try {
+      runner.start({ apiUrl, taskId });
+    } catch (error) {
+      chained = 0;
+      logger.error?.(`next task not started: ${error.message}`);
+      // Such as a workspace folder that is gone: say so on the task instead of leaving it waiting.
+      if (error instanceof TypeError) store.recordTaskResult({ taskId, status: 'failed', summary: error.message });
+    }
+  }
+
+  /** The agent takes the cards waiting in a board's first column, one at a time. */
+  function pickUpCards({ apiUrl }) {
+    if (!ready()) return;
+    const [first] = store.queueTodoCards();
+    if (first && runner.status().run.state !== 'running') startNext(apiUrl, first);
+  }
+  return { ...runner, pickUpCards };
 }
 
 /**

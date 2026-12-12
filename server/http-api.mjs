@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { serveStatic } from './static-files.mjs';
+import { chooseFolder } from './workspace-folder.mjs';
 
 const maxBodyBytes = 64 * 1024;
 
@@ -20,7 +21,7 @@ function isHumanRoute(method, pathname) {
   if (method === 'GET' || method === 'OPTIONS') return false;
   return pathname === '/api/notes' || pathname.startsWith('/api/notes/')
     || pathname === '/api/tasks' || pathname.startsWith('/api/proposals/') || pathname.startsWith('/api/gaps/')
-    || pathname.startsWith('/api/runner') || pathname.startsWith('/api/pages/') || pathname.startsWith('/api/privacy/') || pathname === '/api/databases' || pathname.startsWith('/api/databases/');
+    || pathname.startsWith('/api/runner') || pathname.startsWith('/api/pages/') || pathname.startsWith('/api/workspaces') || pathname.startsWith('/api/privacy/') || pathname === '/api/databases' || pathname.startsWith('/api/databases/');
 }
 
 /** Drop confidential context and database rows from a task before it goes to the agent. */
@@ -29,6 +30,7 @@ function forAgentWith(privacy) {
     const hidden = privacy.confidentialIds();
     const next = { ...task };
     if (next.context) next.context = privacy.withoutConfidential(next.context, hidden);
+    if (next.noteId && next.database && hidden.has(next.database.id)) delete next.database;
     if (next.database) next.database = { ...next.database, rows: next.database.rows.filter((row) => !hidden.has(row.id)) };
     return next;
   };
@@ -62,7 +64,7 @@ async function readJson(request) {
   }
 }
 
-export async function handleApiRequest(store, request, response, { logger = console, appPort = 5173, apiPort = 4174, runner = null, demo = false } = {}) {
+export async function handleApiRequest(store, request, response, { logger = console, appPort = 5173, apiPort = 4174, runner = null, demo = false, folderDialog = chooseFolder } = {}) {
     const requestId = randomUUID();
     const privacy = store.privacy;
     const forAgent = forAgentWith(privacy);
@@ -168,6 +170,11 @@ export async function handleApiRequest(store, request, response, { logger = cons
         else throw Object.assign(new Error('Route not found.'), { status: 404 });
       } else if (method === 'POST' && pathname === '/api/pages/move') {
         result = store.movePage(await readJson(request));
+      } else if (method === 'POST' && pathname === '/api/workspaces') {
+        result = { workspace: store.setWorkspace(await readJson(request)) };
+      } else if (method === 'POST' && pathname === '/api/workspaces/choose') {
+        await readJson(request);
+        result = { path: await folderDialog() };
       } else if (method === 'POST' && pathname === '/api/pages/favorite') {
         result = store.setFavorite(await readJson(request));
       } else if (method === 'POST' && pathname === '/api/tasks') {
@@ -218,6 +225,10 @@ export async function handleApiRequest(store, request, response, { logger = cons
         const [, proposalId, action] = approvalMatch;
         const body = await readJson(request);
         result = { decision: store.decideProposal(decodeURIComponent(proposalId), action === 'approve' ? 'approved' : 'rejected', body.reason ?? '') };
+      }
+      // Any of these can put a card into a board's first column, or make an agent available for the ones there.
+      if (databaseRoute || pathname === '/api/runner/settings' || pathname.startsWith('/api/proposals/') || pathname === '/api/workspaces') {
+        try { runner?.pickUpCards?.({ apiUrl: `http://127.0.0.1:${apiPort}` }); } catch (error) { logger.error?.(`cards not picked up: ${error.message}`); }
       }
       // Successful requests are not logged; the UI polls every few seconds. Refusals and failures are.
       sendJson(response, status, result, origin);

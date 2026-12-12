@@ -1,13 +1,8 @@
-import { ArrowUpRight, Clock3, FileText, Heart, Lock, Plus, Search, Database } from 'lucide-react';
+import { ArrowUpRight, Clock3, FileText, FolderCode, Heart, Plus, Search } from 'lucide-react';
 import { useLocale, useT } from './i18n.js';
-import { buildTree } from './PageTree.jsx';
+import { PageIcon, buildTree } from './PageTree.jsx';
 
 const RECENT_COUNT = 4;
-
-export function PageIcon({ item, size = 16 }) {
-  if (item.confidential) return <Lock size={size} />;
-  return item.kind === 'database' ? <Database size={size} /> : <FileText size={size} />;
-}
 
 /** Every page, database row and database as one list of things that can be opened. */
 export function openableItems(notes, databases) {
@@ -36,14 +31,15 @@ export function SidebarFavorites({ items, isActive, onOpen }) {
   </section>;
 }
 
-function HomeList({ items, empty, onOpen, t }) {
+export function HomeList({ items, empty, onOpen }) {
+  const t = useT();
   if (!items.length) return <p className="muted-copy">{empty}</p>;
   return <ul className="home-list">{items.map((item) => <li key={item.id}><button type="button" onClick={() => onOpen({ kind: item.kind, id: item.id })}>
     <PageIcon item={item} /><span>{item.title || t('untitled')}</span><ArrowUpRight size={15} />
   </button></li>)}</ul>;
 }
 
-export function Home({ pages, notes, databases, onOpen, onSearch, onNewPage, onNewDatabase }) {
+export function Home({ pages, notes, databases, onOpen, onSearch, onNewPage, onNewDatabase, onNewWorkspace }) {
   const t = useT();
   const locale = useLocale();
   const items = openableItems(notes, databases);
@@ -55,6 +51,7 @@ export function Home({ pages, notes, databases, onOpen, onSearch, onNewPage, onN
       <div className="home-actions">
         <button className="primary-button" type="button" onClick={onNewPage}><Plus size={16} /> {t('newPageButton')}</button>
         <button className="secondary-button" type="button" onClick={onNewDatabase}><Plus size={16} /> {t('newDatabase')}</button>
+        <button className="secondary-button" type="button" aria-haspopup="dialog" onClick={onNewWorkspace}><FolderCode size={16} /> {t('newWorkspace')}</button>
       </div>
     </header>
     <div className="home-section-head"><h2><Clock3 size={18} /> {t('recentlyUpdated')}</h2><button className="text-button" type="button" onClick={onSearch}><Search size={15} /> {t('searchAllPages')}</button></div>
@@ -64,8 +61,8 @@ export function Home({ pages, notes, databases, onOpen, onSearch, onNewPage, onN
       <ArrowUpRight size={15} />
     </button></li>)}</ul>}
     <div className="home-columns">
-      <section><h2><Heart size={18} /> {t('favorites')}</h2><HomeList items={favoriteItems(items)} empty={t('noFavorites')} onOpen={onOpen} t={t} /></section>
-      <section><h2><FileText size={18} /> {t('pages')}</h2><HomeList items={buildTree(pages, databases).get('') ?? []} empty={t('homeEmpty')} onOpen={onOpen} t={t} /></section>
+      <section><h2><Heart size={18} /> {t('favorites')}</h2><HomeList items={favoriteItems(items)} empty={t('noFavorites')} onOpen={onOpen} /></section>
+      <section><h2><FileText size={18} /> {t('pages')}</h2><HomeList items={buildTree(pages, databases).get('') ?? []} empty={t('homeEmpty')} onOpen={onOpen} /></section>
     </div>
   </section>;
 }

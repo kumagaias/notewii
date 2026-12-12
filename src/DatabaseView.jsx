@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowUpRight, Plus, Database, X } from 'lucide-react';
 import { useT } from './i18n.js';
 import { PropertyDialog } from './PropertyDialog.jsx';
+import { BoardView } from './BoardView.jsx';
 
 function RelationCell({ value = [], notes, rowId, onChange, t }) {
   const titles = new Map(notes.map((note) => [note.id, note.title]));
@@ -38,22 +39,26 @@ function RowTitle({ row, t, onRename, onOpen }) {
   </div>;
 }
 
-/** A Notion-style table. Rows are notes; the title opens the row as a page. */
-export function DatabaseView({ database, notes, onRename, onUpdateProperty, onAddRow, onUpdateRow, onRenameRow, onOpenRow }) {
+/** A Notion-style table, or a board when the database is one. Rows are notes. `embedded` leaves out the title. */
+export function DatabaseView({ database, notes, tasks = [], embedded = false, onRename, onSaveText, onUpdateProperty, onAddRow, onUpdateRow, onRenameRow, onOpenRow }) {
   const t = useT();
   const [title, setTitle] = useState(database.title);
+  const [view, setView] = useState(database.board ? 'board' : 'table');
   // null is closed, 'new' adds a property, and anything else is the id of the one being edited.
   const [editing, setEditing] = useState(null);
   const edited = database.properties.find((property) => property.id === editing);
   const change = (body) => { onUpdateProperty(body); setEditing(null); };
   const rows = database.rowIds.map((id) => notes.find((note) => note.id === id)).filter(Boolean);
-  return <section className="database-view">
-    <div className="db-topline">
+  return <section className={embedded ? 'database-embedded' : 'database-view'}>
+    {!embedded && <div className="db-topline">
       <span className="db-icon" aria-hidden="true"><Database size={22} /></span>
       <input className="page-title-input" aria-label={t('title')} value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)}
         onBlur={() => { if (title.trim() && title !== database.title) onRename(title.trim()); }} />
-    </div>
-    <div className="table-scroll">
+    </div>}
+    {database.board && <div className="segmented-control view-switch">
+      {['board', 'table'].map((item) => <button key={item} type="button" className={view === item ? 'selected' : ''} aria-pressed={view === item} onClick={() => setView(item)}>{t(`view_${item}`)}</button>)}
+    </div>}
+    {view === 'board' ? <BoardView database={database} notes={notes} tasks={tasks} onAddRow={onAddRow} onUpdateRow={onUpdateRow} onSaveText={onSaveText} onOpenRow={onOpenRow} /> : <div className="table-scroll">
       <table className="db-table">
         <thead><tr>
           <th scope="col">{t('name')}</th>
@@ -70,8 +75,8 @@ export function DatabaseView({ database, notes, onRename, onUpdateProperty, onAd
           </tr>)}
         </tbody>
       </table>
-      <button className="table-new-row" type="button" onClick={onAddRow}><Plus size={15} /> {t('newRow')}</button>
-    </div>
+      <button className="table-new-row" type="button" onClick={() => onAddRow()}><Plus size={15} /> {t('newRow')}</button>
+    </div>}
     {(editing === 'new' || edited) && <PropertyDialog key={editing} property={edited} onClose={() => setEditing(null)}
       onSave={(property) => change({ property })} onRemove={(id) => change({ removePropertyId: id })} />}
   </section>;

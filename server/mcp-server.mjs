@@ -89,7 +89,7 @@ export function createMcpServer({ apiUrl = process.env.NOTEWII_API_URL ?? defaul
     .describe('Keyed by property id. text: string, select: one of its options, date: YYYY-MM-DD, checkbox: true/false, relation: list of note ids.');
   server.registerTool('propose_database_change', {
     title: 'Propose a database change',
-    description: 'Create a pending proposal to create a page database (a table of rows with typed columns) or to change an existing one: add columns, add rows, or fill in row values. Give newDatabase to create one, or databaseId to change the database the task was sent from (only that one; Notewii refuses others). Every row is also a page. Like note proposals, this never edits anything itself; Notewii applies it after approval.',
+    description: 'Create a pending proposal to create a page database (a table of rows with typed columns) or to change an existing one: add columns, add rows, or fill in row values. Give newDatabase to create one, or databaseId to change the database the task was sent from (only that one, or the board that came with a workspace page; Notewii refuses others). Every row is also a page. Like note proposals, this never edits anything itself; Notewii applies it after approval.',
     inputSchema: {
       taskId: z.string().min(1).max(120),
       title: z.string().trim().min(1).max(160).describe('Short summary of the change, shown to the person.'),

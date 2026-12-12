@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ChevronDown, ChevronUp, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, ChevronUp, FolderCode, Sparkles, Square, X } from 'lucide-react';
 import { ModelPicker, agentLabels } from './AgentRunner.jsx';
 import { Markdown } from './Markdown.jsx';
 import { useT } from './i18n.js';
@@ -8,7 +8,7 @@ import { useT } from './i18n.js';
  * The local agent panel: a plain chat. Each message becomes a queued task for the open note and
  * starts the chosen agent on this device; its proposals still wait for approval.
  */
-export function AgentPanel({ runner, tasks, pages, note, onOpen, onSend, onStop, onChooseAgent, onChooseModel, onOpenSettings, onClose }) {
+export function AgentPanel({ runner, tasks, pages, note, folder, onOpen, onSend, onStop, onChooseAgent, onChooseModel, onOpenSettings, onClose }) {
   const t = useT();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -61,6 +61,7 @@ export function AgentPanel({ runner, tasks, pages, note, onOpen, onSend, onStop,
         </ul>}
       </div>}
       {runner && !Object.values(runner.available).some(Boolean) && <p className="ai-hint">{t('noAgentInstalled')} <button className="text-button" type="button" onClick={onOpenSettings}>{t('settings')}</button></p>}
+      {folder && enabled && <p className="ai-folder"><FolderCode size={14} /> {t(runner.autoApply ? 'folderWrite' : 'folderRead', { folder })}</p>}
       <form className="ai-composer" onSubmit={submit}>
         <textarea aria-label={t('messageLabel')} value={text} maxLength={2400} rows={3} disabled={!note || note.confidential}
           placeholder={note?.confidential ? t('confidentialChat') : note ? t('chatPlaceholder', { title: note.title }) : t('openNoteFirst')}

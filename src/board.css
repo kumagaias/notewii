@@ -1,0 +1,38 @@
+/* Workspace pages, their Kanban board and its card dialog. Tokens come from styles.css. */
+.workspace-page { max-width: 1180px; padding-inline: 36px; }
+@media (max-width: 760px) { .workspace-page { padding-inline: 20px; } }
+.workspace-path { display: flex; align-items: center; gap: 7px; margin: -8px 0 22px; color: var(--muted); font: 13px/1.5 var(--mono); overflow-wrap: anywhere; }
+.workspace-path svg { flex: 0 0 auto; color: var(--accent); }
+.workspace-section { margin: 28px 0; }
+.workspace-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.workspace-section-head h2 { margin: 0; font-size: 18px; }
+
+.database-embedded { margin-bottom: 8px; }
+.view-switch { width: auto; display: inline-flex; margin-bottom: 12px; }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(158px, 1fr); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.board-column { display: flex; flex-direction: column; min-height: 220px; border: 1px solid transparent; border-radius: 13px; padding: 12px 10px 8px; background: var(--sidebar); }
+.board-column-over { border-color: var(--accent-line); background: var(--accent-soft); }
+.board-column h3 { display: flex; align-items: center; gap: 8px; margin: 0 4px 10px; font-size: 14px; }
+.board-column h3 span { color: var(--muted); font-weight: 500; }
+.board-column ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.board-card { display: grid; gap: 5px; width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; background: var(--panel); text-align: left; overflow-wrap: anywhere; }
+.board-card:hover { border-color: var(--accent-line); }
+.board-card strong { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.board-card small { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.board-working { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-dark); font-size: 13px; }
+.board-add { display: flex; align-items: center; gap: 7px; min-height: 38px; margin-top: 6px; border: 0; border-radius: 9px; padding: 6px 8px; background: transparent; color: var(--muted); font-size: 14px; }
+.board-add:hover { background: var(--hover); color: var(--ink); }
+
+.card-dialog { width: min(640px, calc(100vw - 36px)); max-height: min(780px, calc(100vh - 48px)); }
+.property-dialog .card-title-input { min-height: 44px; border-color: transparent; padding-left: 8px; background: transparent; font-size: 21px; font-weight: 700; }
+.property-dialog .card-title-input:hover { background: var(--canvas); }
+.property-dialog .card-field { display: flex; align-items: center; gap: 14px; padding: 0 8px; color: var(--muted); }
+.property-dialog .card-field select { width: auto; min-width: 180px; color: var(--ink); }
+.card-work { border-radius: 10px; padding: 11px 13px; background: var(--canvas); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.card-work p { margin: 0; } .card-work p + p { margin-top: 6px; color: var(--body); white-space: pre-wrap; }
+.card-body { padding: 0 8px; }
+.card-body .page-body-view, .card-body .page-body-input { min-height: 160px; font-size: 16px; }
+.card-body > textarea { display: block; width: 100%; resize: vertical; border: 1px solid var(--line-strong); border-radius: 9px; padding: 10px 12px; background: var(--canvas); font-size: 16px; line-height: 1.6; }
+.dialog-error { margin: 0; color: var(--danger); font-size: 14px; line-height: 1.5; }
+.ai-folder { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.ai-folder svg { flex: 0 0 auto; }

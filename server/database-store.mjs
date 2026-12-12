@@ -87,16 +87,25 @@ export function createDatabaseStore({ run, inTransaction, now, workspaceId }) {
   }
 
   function listDatabases() {
-    const databases = run('MATCH (d:Database) RETURN d.id AS id, d.title AS title, d.properties AS properties, d.createdAt AS createdAt, d.updatedAt AS updatedAt, d.favorite AS favorite ORDER BY d.createdAt');
+    const databases = run('MATCH (d:Database) RETURN d.id AS id, d.title AS title, d.properties AS properties, d.createdAt AS createdAt, d.updatedAt AS updatedAt, d.favorite AS favorite, d.board AS board ORDER BY d.createdAt');
     const rows = run('MATCH (d:Database)-[:HAS_ROW]->(n:Note) RETURN d.id AS databaseId, n.id AS noteId, n.createdAt AS createdAt ORDER BY n.createdAt');
     return databases.map((database) => ({
       id: database.id,
       title: database.title,
       updatedAt: database.updatedAt ?? database.createdAt,
       favorite: database.favorite === true,
+      board: parseJson(database.board, null),
       properties: parseJson(database.properties, []),
       rowIds: rows.filter((row) => row.databaseId === database.id).map((row) => row.noteId),
     }));
+  }
+
+  /** A database as the agent gets it with a task: its columns and first rows, to add to or fill in. */
+  function databaseForAgent(databaseId) {
+    const { id, title, properties } = readDatabase(databaseId);
+    const rows = run(`MATCH (:Database {id: $id})-[:HAS_ROW]->(n:Note) RETURN n.id AS id, n.title AS title, n.values AS values
+      ORDER BY n.createdAt LIMIT 100`, { id }).map((row) => ({ ...row, values: parseRowValues(row.values) }));
+    return { id, title, properties, rows };
   }
 
   function createDatabase({ title, locale }) {
@@ -172,16 +181,20 @@ export function createDatabaseStore({ run, inTransaction, now, workspaceId }) {
     }).filter(Boolean);
   }
 
-  function addRow({ databaseId, title, body = '' }) {
+  function addRow({ databaseId, title, body = '', values = {} }) {
     const database = readDatabase(text(databaseId, 'databaseId', 120));
     const id = randomUUID();
-    return inTransaction(() => run(`MATCH (workspace:Workspace {id: $workspaceId}), (d:Database {id: $databaseId})
+    return inTransaction(() => {
+      const row = run(`MATCH (workspace:Workspace {id: $workspaceId}), (d:Database {id: $databaseId})
       CREATE (note:Note {id: $id, title: $title, body: $body, values: '{}', createdAt: $now, updatedAt: $now})
       CREATE (workspace)-[:HAS_NOTE]->(note)
       CREATE (d)-[:HAS_ROW]->(note)
       RETURN note.id AS id, note.title AS title, note.body AS body`, {
       workspaceId, databaseId: database.id, id, title: text(title, 'title', 160), body: text(body, 'body', 6000, { required: false }), now: now(),
-    })[0]);
+      })[0];
+      updateRowValues({ databaseId: database.id, noteId: id, values });
+      return row;
+    });
   }
 
   /** Merge `values` into a row. Relation values become RELATES_TO edges to existing notes. */
@@ -220,7 +233,7 @@ export function createDatabaseStore({ run, inTransaction, now, workspaceId }) {
     });
   }
 
-  return { listDatabases, createDatabase, updateDatabase, addRow, updateRowValues };
+  return { listDatabases, databaseForAgent, createDatabase, updateDatabase, addRow, updateRowValues };
 }
 
 export function parseRowValues(value) {
