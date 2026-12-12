@@ -26,6 +26,16 @@ export function useAgentRunner(api) {
   return { runner, runnerError, refreshRunner, setRunner };
 }
 
+/** Which model an agent runs with. The empty choice leaves it to the agent's own default. */
+export function ModelPicker({ runner, agent, onChoose, className }) {
+  const t = useT();
+  return <select className={className} aria-label={t('model')} title={t('model')} value={runner.model[agent] ?? ''} disabled={runner.run.state === 'running'}
+    onChange={(event) => onChoose(agent, event.target.value || null)}>
+    <option value="">{t('defaultModel')}</option>
+    {runner.models[agent].map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+  </select>;
+}
+
 function useEscape(onClose) {
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') onClose(); };
@@ -41,7 +51,7 @@ export function AgentSetupModal({ runner, onChoose, onDismiss }) {
   useEscape(onDismiss);
   useEffect(() => { firstButton.current?.focus(); }, []);
   const installed = Object.keys(agentLabels).filter((id) => runner?.available[id]);
-  return <div className="dialog-scrim" role="presentation">
+  return <div className="dialog-scrim dialog-scrim-center" role="presentation">
     <section className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="agent-setup-title">
       <header><div className="dialog-title"><span className="sparkle-mark"><Sparkles size={16} /></span><h2 id="agent-setup-title">{t('setupTitle')}</h2></div></header>
       <p className="dialog-copy">{t('agentHint')}</p>
@@ -55,12 +65,12 @@ export function AgentSetupModal({ runner, onChoose, onDismiss }) {
 }
 
 /** Settings live in a dialog opened from the sidebar: language and the local agent. */
-export function SettingsDialog({ runner, runnerError, onChoose, onAutoApply, onLocale, onCopyHandoff, onClose, children }) {
+export function SettingsDialog({ runner, runnerError, onChoose, onChooseModel, onAutoApply, onLocale, onCopyHandoff, onClose, children }) {
   const t = useT();
   const locale = useLocale();
   useEscape(onClose);
   const options = [...Object.keys(agentLabels), 'off'];
-  return <div className="dialog-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="dialog-scrim dialog-scrim-center" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="settings-dialog" role="dialog" aria-modal="true" aria-label={t('settings')}>
       <header><h2>{t('settings')}</h2><button className="icon-button" type="button" onClick={onClose} aria-label={t('closeSettings')}><X size={17} /></button></header>
       <div className="settings-section"><h3>{t('language')}</h3><div className="segmented-control">
@@ -77,6 +87,7 @@ export function SettingsDialog({ runner, runnerError, onChoose, onAutoApply, onL
             })}
           </div>
           <p className="dialog-copy">{t('agentHint')}</p>
+          {agentLabels[runner.setting] && <label className="settings-field"><span>{t('model')}</span><ModelPicker runner={runner} agent={runner.setting} onChoose={onChooseModel} /></label>}
           <label className="settings-check"><input type="checkbox" checked={runner.autoApply} onChange={(event) => onAutoApply(event.target.checked)} /><span>{t('autoApply')}<small>{t('autoApplyHint')}</small></span></label>
         </>}
       </div>

@@ -148,8 +148,8 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
   function snapshot() {
     const workspace = rowOrNull(run('MATCH (w:Workspace {id: $id}) RETURN w.id AS id, w.name AS name', { id: WORKSPACE_ID }));
     const notes = run(`MATCH (n:Note) OPTIONAL MATCH (d:Database)-[:HAS_ROW]->(n)
-      RETURN n.id AS id, n.title AS title, n.body AS body, n.values AS values, d.id AS databaseId ORDER BY n.title`)
-      .map((note) => ({ ...note, values: parseRowValues(note.values) }));
+      RETURN n.id AS id, n.title AS title, n.body AS body, n.values AS values, d.id AS databaseId, n.updatedAt AS updatedAt, n.favorite AS favorite ORDER BY n.title`)
+      .map((note) => ({ ...note, favorite: note.favorite === true, values: parseRowValues(note.values) }));
     const tasks = run('MATCH (t:Task) RETURN t.id AS id, t.title AS title, t.prompt AS prompt, t.status AS status, t.createdAt AS createdAt ORDER BY t.createdAt DESC');
     const proposals = run(`MATCH (p:Proposal)-[:PROPOSES_CHANGE_TO]->(n:Note)
       RETURN p.id AS id, p.title AS title, p.proposedTitle AS proposedTitle, p.proposedBody AS proposedBody,
@@ -479,5 +479,5 @@ export function openGraphStore({ databasePath = resolve('data/notewii.rl'), now 
     database.checkpoint();
   }
 
-  return { ...databases, privacy, movePage: pageTree.movePage, proposeDatabaseChange: databaseProposals.propose, proposeNewPage: pageProposals.propose, nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
+  return { ...databases, privacy, movePage: pageTree.movePage, setFavorite: pageTree.setFavorite, proposeDatabaseChange: databaseProposals.propose, proposeNewPage: pageProposals.propose, nextQueuedTaskId, pendingProposalIds, snapshot, searchContext, getNoteContext, getImpact, getHistory, getGaps, getConnection, addNoteKnowledge, createGapTask, checkpoint, createNote, updateNote, createTask, getNextTask, createProposal, recordTaskResult, decideProposal, markAgentSeen };
 }

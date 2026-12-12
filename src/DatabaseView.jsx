@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { ArrowUpRight, Plus, Table2, X } from 'lucide-react';
 import { useT } from './i18n.js';
-
-const KINDS = ['text', 'select', 'date', 'checkbox', 'relation'];
+import { PropertyDialog } from './PropertyDialog.jsx';
 
 function RelationCell({ value = [], notes, rowId, onChange, t }) {
   const titles = new Map(notes.map((note) => [note.id, note.title]));
@@ -39,33 +38,14 @@ function RowTitle({ row, t, onRename, onOpen }) {
   </div>;
 }
 
-function PropertyEditor({ database, onSave, onClose, t }) {
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState('text');
-  const [options, setOptions] = useState('');
-  function add(event) {
-    event.preventDefault();
-    const id = `p${Date.now().toString(36)}`;
-    const property = { id, name: name.trim(), kind, ...(kind === 'select' ? { options: options.split(',').map((item) => item.trim()).filter(Boolean) } : {}) };
-    onSave([...database.properties, property]);
-    setName(''); setOptions('');
-  }
-  return <form className="db-property-form" onSubmit={add}>
-    <input aria-label={t('propertyName')} placeholder={t('propertyName')} value={name} maxLength={60} onChange={(event) => setName(event.target.value)} autoFocus />
-    <select aria-label={t('propertyKind')} value={kind} onChange={(event) => setKind(event.target.value)}>
-      {KINDS.map((item) => <option key={item} value={item}>{t(`kind_${item}`)}</option>)}
-    </select>
-    {kind === 'select' && <input aria-label={t('selectOptions')} placeholder={t('selectOptions')} value={options} onChange={(event) => setOptions(event.target.value)} />}
-    <button className="primary-button" type="submit" disabled={!name.trim()}>{t('add')}</button>
-    <button className="icon-button" type="button" aria-label={t('cancel')} onClick={onClose}><X size={16} /></button>
-  </form>;
-}
-
 /** A Notion-style table. Rows are notes; the title opens the row as a page. */
-export function DatabaseView({ database, notes, onRename, onUpdateProperties, onAddRow, onUpdateRow, onRenameRow, onOpenRow }) {
+export function DatabaseView({ database, notes, onRename, onUpdateProperty, onAddRow, onUpdateRow, onRenameRow, onOpenRow }) {
   const t = useT();
   const [title, setTitle] = useState(database.title);
-  const [editingProperties, setEditingProperties] = useState(false);
+  // null is closed, 'new' adds a property, and anything else is the id of the one being edited.
+  const [editing, setEditing] = useState(null);
+  const edited = database.properties.find((property) => property.id === editing);
+  const change = (body) => { onUpdateProperty(body); setEditing(null); };
   const rows = database.rowIds.map((id) => notes.find((note) => note.id === id)).filter(Boolean);
   return <section className="database-view">
     <div className="db-topline">
@@ -77,8 +57,8 @@ export function DatabaseView({ database, notes, onRename, onUpdateProperties, on
       <table className="db-table">
         <thead><tr>
           <th scope="col">{t('name')}</th>
-          {database.properties.map((property) => <th scope="col" key={property.id}>{property.name}</th>)}
-          <th className="db-add-column"><button className="icon-button" type="button" aria-label={t('addProperty')} title={t('addProperty')} onClick={() => setEditingProperties(true)}><Plus size={15} /></button></th>
+          {database.properties.map((property) => <th scope="col" key={property.id}><button className="db-header-button" type="button" title={t('editProperty')} aria-label={t('editPropertyNamed', { name: property.name })} onClick={() => setEditing(property.id)}>{property.name}</button></th>)}
+          <th className="db-add-column"><button className="icon-button" type="button" aria-label={t('addProperty')} title={t('addProperty')} onClick={() => setEditing('new')}><Plus size={15} /></button></th>
         </tr></thead>
         <tbody>
           {rows.map((row) => <tr key={row.id}>
@@ -92,7 +72,8 @@ export function DatabaseView({ database, notes, onRename, onUpdateProperties, on
       </table>
       <button className="table-new-row" type="button" onClick={onAddRow}><Plus size={15} /> {t('newRow')}</button>
     </div>
-    {editingProperties && <PropertyEditor database={database} t={t} onClose={() => setEditingProperties(false)} onSave={(properties) => { onUpdateProperties(properties); setEditingProperties(false); }} />}
+    {(editing === 'new' || edited) && <PropertyDialog key={editing} property={edited} onClose={() => setEditing(null)}
+      onSave={(property) => change({ property })} onRemove={(id) => change({ removePropertyId: id })} />}
   </section>;
 }
 

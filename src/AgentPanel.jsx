@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, ChevronUp, Sparkles, Square, X } from 'lucide-react';
-import { agentLabels } from './AgentRunner.jsx';
+import { ModelPicker, agentLabels } from './AgentRunner.jsx';
 import { Markdown } from './Markdown.jsx';
 import { useT } from './i18n.js';
 
@@ -8,7 +8,7 @@ import { useT } from './i18n.js';
  * The local agent panel: a plain chat. Each message becomes a queued task for the open note and
  * starts the chosen agent on this device; its proposals still wait for approval.
  */
-export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent, onOpenSettings, onClose }) {
+export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent, onChooseModel, onOpenSettings, onClose }) {
   const t = useT();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -69,6 +69,7 @@ export function AgentPanel({ runner, tasks, note, onSend, onStop, onChooseAgent,
             {!enabled && <option value="" disabled>{t('chooseAgent')}</option>}
             {Object.entries(agentLabels).map(([id, label]) => <option key={id} value={id} disabled={!runner?.available[id]}>{label}{runner?.available[id] ? '' : ` (${t('notInstalled')})`}</option>)}
           </select>
+          {enabled && <ModelPicker className="agent-picker model-picker" runner={runner} agent={runner.setting} onChoose={onChooseModel} />}
           <div className="ai-composer-actions">
             {running && <button className="stop-button" type="button" aria-label={t('stop')} title={t('stop')} onClick={onStop}><Square size={12} /></button>}
             <button className="send-button" type="submit" aria-label={t('send')} title={t('send')} disabled={!note || note.confidential || !text.trim() || sending || !enabled}><ArrowUp size={16} /></button>

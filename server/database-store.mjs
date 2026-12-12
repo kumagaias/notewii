@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { convertValue, optionsFromValues } from './property-values.mjs';
 
 // A page database in the Relate graph, in the spirit of a Notion database:
 //   (:Workspace)-[:HAS_DATABASE]->(:Database {properties})-[:HAS_ROW]->(:Note {values})
@@ -86,11 +87,13 @@ export function createDatabaseStore({ run, inTransaction, now, workspaceId }) {
   }
 
   function listDatabases() {
-    const databases = run('MATCH (d:Database) RETURN d.id AS id, d.title AS title, d.properties AS properties, d.createdAt AS createdAt ORDER BY d.createdAt');
+    const databases = run('MATCH (d:Database) RETURN d.id AS id, d.title AS title, d.properties AS properties, d.createdAt AS createdAt, d.updatedAt AS updatedAt, d.favorite AS favorite ORDER BY d.createdAt');
     const rows = run('MATCH (d:Database)-[:HAS_ROW]->(n:Note) RETURN d.id AS databaseId, n.id AS noteId, n.createdAt AS createdAt ORDER BY n.createdAt');
     return databases.map((database) => ({
       id: database.id,
       title: database.title,
+      updatedAt: database.updatedAt ?? database.createdAt,
+      favorite: database.favorite === true,
       properties: parseJson(database.properties, []),
       rowIds: rows.filter((row) => row.databaseId === database.id).map((row) => row.noteId),
     }));
@@ -109,14 +112,64 @@ export function createDatabaseStore({ run, inTransaction, now, workspaceId }) {
     });
   }
 
-  function updateDatabase({ databaseId, title, properties }) {
+  /** The property list after one change, so a person's edit never drops a column added since their page loaded. */
+  function changeProperty(properties, property, removePropertyId) {
+    if (property !== undefined) {
+      const known = properties.some((item) => item.id === property?.id);
+      return validateProperties(known ? properties.map((item) => (item.id === property.id ? property : item)) : [...properties, property]);
+    }
+    if (!properties.some((item) => item.id === removePropertyId)) throw notFound('The selected property is unavailable.');
+    return properties.filter((item) => item.id !== removePropertyId);
+  }
+
+  /** `properties` replaces the whole list; `property` adds or edits one, and `removePropertyId` removes one. */
+  function updateDatabase({ databaseId, title, properties, property, removePropertyId }) {
     const current = readDatabase(text(databaseId, 'databaseId', 120));
     const nextTitle = title === undefined ? current.title : text(title, 'title', 160);
-    const nextProperties = properties === undefined ? current.properties : validateProperties(properties);
-    run('MATCH (d:Database {id: $id}) SET d.title = $title, d.properties = $properties, d.updatedAt = $now RETURN d.id AS id', {
-      id: current.id, title: nextTitle, properties: JSON.stringify(nextProperties), now: now(),
+    let nextProperties = current.properties;
+    if (properties !== undefined) nextProperties = validateProperties(properties);
+    else if (property !== undefined || removePropertyId !== undefined) nextProperties = changeProperty(current.properties, property, removePropertyId);
+    return inTransaction(() => {
+      const migrated = migrateRows(current, nextProperties);
+      run('MATCH (d:Database {id: $id}) SET d.title = $title, d.properties = $properties, d.updatedAt = $now RETURN d.id AS id', {
+        id: current.id, title: nextTitle, properties: JSON.stringify(nextProperties), now: now(),
+      });
+      for (const row of migrated) updateRowValues({ databaseId: current.id, noteId: row.id, values: row.patch }, { touch: false });
+      return readDatabase(current.id);
     });
-    return readDatabase(current.id);
+  }
+
+  /** Convert row values for changed properties. Removed ones are cleared at once; returns what to set after the schema is saved. */
+  function migrateRows(database, nextProperties) {
+    const nextById = new Map(nextProperties.map((property) => [property.id, property]));
+    const changed = database.properties.filter((property) => {
+      const next = nextById.get(property.id);
+      return !next || next.kind !== property.kind || (next.kind === 'select' && property.options.some((option) => !next.options.includes(option)));
+    });
+    if (!changed.length) return [];
+    const rows = run('MATCH (:Database {id: $id})-[:HAS_ROW]->(n:Note) RETURN n.id AS id, n.values AS values', { id: database.id })
+      .map((row) => ({ id: row.id, values: parseJson(row.values, {}) }));
+    const titles = run('MATCH (n:Note) RETURN n.id AS id, n.title AS title');
+    const byId = new Map(titles.map((note) => [note.id, note.title]));
+    const byTitle = new Map(titles.map((note) => [note.title.trim().toLowerCase(), note.id]));
+    const lookup = { titleOf: (id) => byId.get(id), idOfTitle: (title) => byTitle.get(title.toLowerCase()) };
+    for (const property of changed) {
+      const next = nextById.get(property.id);
+      if (next?.kind === 'select' && property.kind !== 'select' && !next.options.length) next.options = optionsFromValues(property, rows, lookup.titleOf, MAX_OPTIONS);
+    }
+    return rows.map((row) => {
+      const patch = {};
+      const kept = { ...row.values };
+      for (const property of changed) {
+        if (!Object.hasOwn(kept, property.id)) continue;
+        const next = nextById.get(property.id);
+        if (next) patch[property.id] = convertValue(property, next, kept[property.id], lookup);
+        delete kept[property.id];
+      }
+      if (Object.keys(kept).length === Object.keys(row.values).length) return null;
+      run('MATCH (n:Note {id: $id}) SET n.values = $values RETURN n.id AS id', { id: row.id, values: JSON.stringify(kept) });
+      return { id: row.id, patch };
+    }).filter(Boolean);
   }
 
   function addRow({ databaseId, title, body = '' }) {
@@ -132,7 +185,7 @@ export function createDatabaseStore({ run, inTransaction, now, workspaceId }) {
   }
 
   /** Merge `values` into a row. Relation values become RELATES_TO edges to existing notes. */
-  function updateRowValues({ databaseId, noteId, values }) {
+  function updateRowValues({ databaseId, noteId, values }, { touch = true } = {}) {
     const database = readDatabase(text(databaseId, 'databaseId', 120));
     const cleanNoteId = text(noteId, 'noteId', 120);
     if (!values || typeof values !== 'object' || Array.isArray(values)) throw new TypeError('values must be an object');
@@ -160,7 +213,9 @@ export function createDatabaseStore({ run, inTransaction, now, workspaceId }) {
           if (!next[property.id].length) delete next[property.id];
         }
       }
-      run('MATCH (n:Note {id: $noteId}) SET n.values = $values, n.updatedAt = $now RETURN n.id AS id', { noteId: cleanNoteId, values: JSON.stringify(next), now: now() });
+      run('MATCH (n:Note {id: $noteId}) SET n.values = $values RETURN n.id AS id', { noteId: cleanNoteId, values: JSON.stringify(next) });
+      // Changing a column is not an edit of every row in it.
+      if (touch) run('MATCH (n:Note {id: $noteId}) SET n.updatedAt = $now RETURN n.id AS id', { noteId: cleanNoteId, now: now() });
       return { noteId: cleanNoteId, values: next };
     });
   }

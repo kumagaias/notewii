@@ -20,7 +20,7 @@ function isHumanRoute(method, pathname) {
   if (method === 'GET' || method === 'OPTIONS') return false;
   return pathname === '/api/notes' || pathname.startsWith('/api/notes/')
     || pathname === '/api/tasks' || pathname.startsWith('/api/proposals/') || pathname.startsWith('/api/gaps/')
-    || pathname.startsWith('/api/runner') || pathname === '/api/pages/move' || pathname.startsWith('/api/privacy/') || pathname === '/api/databases' || pathname.startsWith('/api/databases/');
+    || pathname.startsWith('/api/runner') || pathname.startsWith('/api/pages/') || pathname.startsWith('/api/privacy/') || pathname === '/api/databases' || pathname.startsWith('/api/databases/');
 }
 
 /** Drop confidential context and database rows from a task before it goes to the agent. */
@@ -168,6 +168,8 @@ export async function handleApiRequest(store, request, response, { logger = cons
         else throw Object.assign(new Error('Route not found.'), { status: 404 });
       } else if (method === 'POST' && pathname === '/api/pages/move') {
         result = store.movePage(await readJson(request));
+      } else if (method === 'POST' && pathname === '/api/pages/favorite') {
+        result = store.setFavorite(await readJson(request));
       } else if (method === 'POST' && pathname === '/api/tasks') {
         result = { task: store.createTask(await readJson(request)) };
         status = 201;
@@ -175,7 +177,8 @@ export async function handleApiRequest(store, request, response, { logger = cons
         result = privacy.restore(runner.status(), { strict: false });
       } else if (runner && method === 'POST' && pathname === '/api/runner/settings') {
         const body = await readJson(request);
-        result = typeof body.autoApply === 'boolean' && body.agent === undefined ? runner.setAutoApply(body.autoApply) : runner.setAgent(body.agent);
+        if (body.model !== undefined) result = runner.setModel(body.agent, body.model);
+        else result = typeof body.autoApply === 'boolean' && body.agent === undefined ? runner.setAutoApply(body.autoApply) : runner.setAgent(body.agent);
       } else if (runner && method === 'POST' && pathname === '/api/runner/runs') {
         const { taskId } = await readJson(request);
         result = runner.start({ apiUrl: `http://127.0.0.1:${apiPort}`, taskId });

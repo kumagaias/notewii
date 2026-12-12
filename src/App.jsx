@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check, ChevronDown, Clock3, FilePlus2, FileText, History, LoaderCircle,
+  Check, ChevronDown, Clock3, FilePlus2, History, House, LoaderCircle,
   PanelLeftClose, PanelLeftOpen, Search, Settings2, ShieldCheck, Sparkles, Table2,
 } from 'lucide-react';
 import { BodyEditor, RelatedPages } from './NoteBody.jsx';
@@ -8,6 +8,7 @@ import { ProposalCard } from './ProposalCard.jsx';
 import { AgentPanel } from './AgentPanel.jsx';
 import { SearchDialog } from './SearchDialog.jsx';
 import { PageTree } from './PageTree.jsx';
+import { FavoriteToggle, Home, SidebarFavorites, favoriteItems, openableItems } from './Home.jsx';
 import { ConfidentialNotice, ConfidentialToggle, PrivacySettings } from './Privacy.jsx';
 import { DatabaseView, RowProperties } from './DatabaseView.jsx';
 import { AgentSetupModal, SettingsDialog, agentLabels, useAgentRunner } from './AgentRunner.jsx';
@@ -52,7 +53,7 @@ export default function App() {
   useEffect(() => { document.documentElement.lang = locale; writeStored('notewii.locale', locale); }, [locale]);
 
   const [snapshot, setSnapshot] = useState(null);
-  // What is open: a note (including a database row) or a database.
+  // What is open: home, a note (including a database row) or a database.
   const [selection, setSelection] = useState(() => {
     const saved = readStored('notewii.selection');
     try { return saved ? JSON.parse(saved) : null; } catch { return null; }
@@ -106,16 +107,20 @@ export default function App() {
   const databases = snapshot?.databases ?? [];
   const pages = notes.filter((note) => !note.databaseId);
   const current = useMemo(() => {
+    if (!snapshot) return null;
     if (selection?.kind === 'database') {
       const database = databases.find((item) => item.id === selection.id);
       if (database) return { kind: 'database', database };
     }
-    const note = notes.find((item) => item.id === selection?.id) ?? pages[0] ?? null;
-    return note ? { kind: 'note', note, database: databases.find((item) => item.id === note.databaseId) ?? null } : null;
-  }, [selection, notes, pages, databases]);
+    const note = notes.find((item) => item.id === selection?.id);
+    return note ? { kind: 'note', note, database: databases.find((item) => item.id === note.databaseId) ?? null } : { kind: 'home' };
+  }, [selection, snapshot]);
   const activeNote = current?.kind === 'note' ? current.note : null;
   const pageItem = current?.kind === 'database' ? current.database : activeNote;
   const setConfidential = (confidential) => run(() => api('/api/privacy/confidential', { method: 'POST', body: { id: pageItem.id, confidential } }));
+  const setFavorite = (favorite) => run(() => api('/api/pages/favorite', { method: 'POST', body: { id: pageItem.id, favorite } }));
+  const isHome = view === 'page' && current?.kind === 'home';
+  const isOpen = (item) => view === 'page' && pageItem?.id === item.id;
   useEffect(() => { if (selection) writeStored('notewii.selection', JSON.stringify(selection)); }, [selection]);
 
   const graphVersion = snapshot ? `${snapshot.graph.counts.nodes}:${snapshot.graph.counts.relationships}:${textHash(notes)}` : '';
@@ -214,7 +219,7 @@ export default function App() {
 
   const databaseApi = (database) => ({
     onRename: (title) => run(() => api(`/api/databases/${encodeURIComponent(database.id)}`, { method: 'PATCH', body: { title } })),
-    onUpdateProperties: (properties) => run(() => api(`/api/databases/${encodeURIComponent(database.id)}`, { method: 'PATCH', body: { properties } })),
+    onUpdateProperty: (change) => run(() => api(`/api/databases/${encodeURIComponent(database.id)}`, { method: 'PATCH', body: change })),
     onAddRow: () => run(() => api(`/api/databases/${encodeURIComponent(database.id)}/rows`, { method: 'POST', body: { title: t('untitled') } })),
     onUpdateRow: (noteId, values) => run(() => api(`/api/databases/${encodeURIComponent(database.id)}/rows/${encodeURIComponent(noteId)}`, { method: 'PATCH', body: { values } })),
     onRenameRow: (noteId, title) => run(() => api(`/api/notes/${encodeURIComponent(noteId)}`, { method: 'PATCH', body: { title, body: notes.find((note) => note.id === noteId)?.body ?? '' } })),
@@ -224,6 +229,11 @@ export default function App() {
   async function chooseAgent(agent) {
     const next = await run(() => api('/api/runner/settings', { method: 'POST', body: { agent } }), agent === 'off' ? t('toastAgentOff') : t('toastAgentOn', { agent: agentLabels[agent] }));
     if (next) { setRunner(next); setSetupDismissed(true); }
+  }
+
+  async function chooseModel(agent, model) {
+    const next = await run(() => api('/api/runner/settings', { method: 'POST', body: { agent, model } }));
+    if (next) setRunner(next);
   }
 
   // The page the chat is about: the open note, or the open database page.
@@ -261,7 +271,7 @@ export default function App() {
   }
 
   const crumb = view === 'review' ? t('approvals') : view === 'activity' ? t('activity')
-    : current?.kind === 'database' ? current.database.title : activeNote?.title ?? 'Notewii';
+    : current?.kind === 'database' ? current.database.title : isHome ? t('home') : activeNote?.title ?? 'Notewii';
 
   return <LocaleContext.Provider value={localeValue}>
     <div className="app-shell">
@@ -275,22 +285,24 @@ export default function App() {
         </div>
         {!collapsed && <>
           <nav className="sidebar-nav" aria-label={t('personal')}>
+            <button className={isHome ? 'nav-item nav-item-active' : 'nav-item'} type="button" onClick={() => open({ kind: 'home' })}><House size={16} /><span>{t('home')}</span></button>
             <button className="nav-item" type="button" aria-haspopup="dialog" onClick={() => setSearchOpen(true)}><Search size={16} /><span>{t('search')}</span><kbd className="nav-kbd">⌘K</kbd></button>
             <button className={view === 'review' ? 'nav-item nav-item-active' : 'nav-item'} type="button" onClick={() => { flushDraft(); setView('review'); }}><ShieldCheck size={16} /><span>{t('approvals')}</span>{pending.length > 0 && <span className="count-pill">{pending.length}</span>}</button>
             <button className={view === 'activity' ? 'nav-item nav-item-active' : 'nav-item'} type="button" onClick={() => { flushDraft(); setView('activity'); }}><History size={16} /><span>{t('activity')}</span></button>
           </nav>
+          <SidebarFavorites items={favoriteItems(openableItems(notes, databases))} isActive={isOpen} onOpen={open} />
           <div className="sidebar-section-head"><span>{t('pages')}</span><div>
             <button className="icon-button" type="button" aria-label={t('newDatabase')} title={t('newDatabase')} onClick={() => void createDatabase()}><Table2 size={15} /></button>
             <button className="icon-button" type="button" aria-label={t('newNote')} title={t('newNote')} onClick={() => void createNote(null)}><FilePlus2 size={15} /></button>
           </div></div>
           <div className="page-tree">
             <PageTree pages={pages} databases={databases} notes={notes} onOpen={open} onMove={(id, parentId, index) => void movePage(id, parentId, index)} onAddChild={(id) => void createNote(id)}
-              isActive={(item) => view === 'page' && (item.kind === 'database' ? current?.kind === 'database' && current.database.id === item.id : current?.kind !== 'database' && activeNote?.id === item.id)} />
+              isActive={isOpen} />
             {snapshot && pages.length === 0 && databases.length === 0 && <p className="muted-empty">{t('emptyWorkspace')}</p>}
           </div>
           <div className="sidebar-bottom">
             <button className="nav-item" type="button" onClick={() => setSettingsOpen(true)}><Settings2 size={16} /><span>{t('settings')}</span></button>
-            <p className="sidebar-footnote">{demoMode ? t('demoFootnote') : t('footnote')}</p>
+            {demoMode && <p className="sidebar-footnote">{t('demoFootnote')}</p>}
           </div>
         </>}
         {collapsed && <button className="icon-button collapsed-settings" type="button" aria-label={t('settings')} onClick={() => setSettingsOpen(true)}><Settings2 size={16} /></button>}
@@ -300,9 +312,10 @@ export default function App() {
         <header className="app-topbar">
           <div className="topbar-breadcrumb"><span>{t('personal')}</span><span>/</span>{current?.kind === 'note' && current.database && view === 'page' && <><span>{current.database.title}</span><span>/</span></>}<span>{crumb}</span></div>
           <div className="topbar-actions">
-            <span className="save-indicator">{saveState === 'saving' ? <><LoaderCircle className="spin" size={14} /> {t('saving')}</> : <><Check size={14} /> {demoMode ? t('demo') : t('saved')}</>}</span>
+            {!isHome && <><span className="save-indicator">{saveState === 'saving' ? <><LoaderCircle className="spin" size={14} /> {t('saving')}</> : <><Check size={14} /> {demoMode ? t('demo') : t('saved')}</>}</span>
+            {view === 'page' && <FavoriteToggle item={pageItem} onChange={(favorite) => void setFavorite(favorite)} />}
             {view === 'page' && <ConfidentialToggle item={pageItem} onChange={(confidential) => void setConfidential(confidential)} />}
-            <button className={`button button-ai ${panelOpen ? 'button-ai-active' : ''}`} type="button" aria-pressed={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><Sparkles size={15} />{panelOpen ? t('closeAgent') : t('openAgent')}</button>
+            <button className={`button button-ai ${panelOpen ? 'button-ai-active' : ''}`} type="button" aria-pressed={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><Sparkles size={15} />{panelOpen ? t('closeAgent') : t('openAgent')}</button></>}
           </div>
         </header>
         {error && <div className="error-banner" role="alert"><span>{error}</span><button className="text-button" type="button" onClick={() => void refresh()}>{t('retry')}</button></div>}
@@ -326,19 +339,18 @@ export default function App() {
                       onChange={(body) => editDraft({ body })} onOpenNote={(id) => open({ kind: 'note', id })} />
                     <RelatedPages context={noteContext?.note.id === activeNote.id ? noteContext : null} notes={notes} onOpenNote={(id) => open({ kind: 'note', id })} />
                   </section>
-                    : <section className="note-editor empty-page"><h1>{t('welcome')}</h1><p className="muted-copy">{t('emptyWorkspace')}</p>
-                      <div className="empty-actions"><button className="primary-button" type="button" onClick={() => void createNote()}><FilePlus2 size={15} /> {t('newNote')}</button><button className="secondary-button" type="button" onClick={() => void createDatabase()}><Table2 size={15} /> {t('newDatabase')}</button></div></section>}
+                    : isHome && <Home pages={pages} notes={notes} databases={databases} onOpen={open} onSearch={() => setSearchOpen(true)} onNewPage={() => void createNote()} onNewDatabase={() => void createDatabase()} />}
         </div>
       </main>
 
-      {panelOpen && <div className="panel-slot" inert={modalOpen}><AgentPanel runner={runner} tasks={snapshot?.tasks} note={chatPage} onSend={sendMessage} onStop={() => void run(() => api('/api/runner/stop', { method: 'POST', body: {} }).then(setRunner))} onChooseAgent={(agent) => void chooseAgent(agent)} onOpenSettings={() => setSettingsOpen(true)} onClose={() => setPanelOpen(false)} /></div>}
+      {panelOpen && !isHome && <div className="panel-slot" inert={modalOpen}><AgentPanel runner={runner} tasks={snapshot?.tasks} note={chatPage} onSend={sendMessage} onStop={() => void run(() => api('/api/runner/stop', { method: 'POST', body: {} }).then(setRunner))} onChooseAgent={(agent) => void chooseAgent(agent)} onChooseModel={(agent, model) => void chooseModel(agent, model)} onOpenSettings={() => setSettingsOpen(true)} onClose={() => setPanelOpen(false)} /></div>}
       {searchOpen && <SearchDialog api={api} notes={notes} version={graphVersion} onOpenNote={(id) => open({ kind: 'note', id })} onClose={() => setSearchOpen(false)} />}
-      {settingsOpen && <SettingsDialog runner={runner} runnerError={runnerError} onChoose={(agent) => void chooseAgent(agent)} onAutoApply={(autoApply) => void run(() => api('/api/runner/settings', { method: 'POST', body: { autoApply } }).then(setRunner))} onLocale={setLocale} onCopyHandoff={() => void copyHandoff()} onClose={() => setSettingsOpen(false)}>
+      {settingsOpen && <SettingsDialog runner={runner} runnerError={runnerError} onChoose={(agent) => void chooseAgent(agent)} onChooseModel={(agent, model) => void chooseModel(agent, model)} onAutoApply={(autoApply) => void run(() => api('/api/runner/settings', { method: 'POST', body: { autoApply } }).then(setRunner))} onLocale={setLocale} onCopyHandoff={() => void copyHandoff()} onClose={() => setSettingsOpen(false)}>
         <PrivacySettings terms={snapshot?.sensitiveTerms ?? []} onAdd={(value) => run(() => api('/api/privacy/terms', { method: 'POST', body: { value } }))}
           onRemove={(id) => void run(() => api('/api/privacy/terms/remove', { method: 'POST', body: { id } }))} />
       </SettingsDialog>}
       {showSetup && !settingsOpen && <AgentSetupModal runner={runner} onChoose={(agent) => void chooseAgent(agent)} onDismiss={dismissSetup} />}
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {toast && <div className={panelOpen && !isHome ? 'toast toast-above-composer' : 'toast'} role="status">{toast}</div>}
     </div>
   </LocaleContext.Provider>;
 }

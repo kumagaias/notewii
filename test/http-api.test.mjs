@@ -130,6 +130,7 @@ test('only the app can choose or start a local agent; any loopback reader can se
   const calls = [];
   const runner = {
     status: () => ({ setting: null }),
+    setModel: (agent, model) => { calls.push(['setModel', agent, model]); return {}; },
     setAgent: (agent) => { calls.push(['setAgent', agent]); return { setting: agent }; },
     start: (input) => { calls.push(['start', input]); return { run: { state: 'running' } }; },
     stop: () => { calls.push(['stop']); return { run: { state: 'stopped' } }; },
@@ -154,6 +155,8 @@ test('only the app can choose or start a local agent; any loopback reader can se
   assert.equal(started.status, 202);
   assert.deepEqual(calls[1], ['start', { apiUrl: 'http://127.0.0.1:4174', taskId: 'task-1' }]);
   assert.equal((await call({ method: 'POST', path: '/api/runner/stop', origin: app, body: '{}' })).status, 200);
+  await call({ method: 'POST', path: '/api/runner/settings', origin: app, body: '{"agent":"codex","model":null}' });
+  assert.deepEqual(calls.at(-1), ['setModel', 'codex', null]);
 });
 
 test('page databases are changed only from the app origin', async (t) => {
@@ -181,6 +184,9 @@ test('page databases are changed only from the app origin', async (t) => {
   assert.equal(updated.json().row.values.status, 'Done');
   const bad = await callApi(store, { method: 'PATCH', path: rowPath, origin: app, contentType: json, body: '{"values":{"status":"Nope"}}' });
   assert.equal(bad.status, 400);
+  const favorite = { method: 'POST', path: '/api/pages/favorite', contentType: json, body: JSON.stringify({ id, favorite: true }) };
+  assert.equal((await callApi(store, favorite)).status, 403);
+  assert.equal((await callApi(store, { ...favorite, origin: app })).status, 200);
   const missing = await callApi(store, { method: 'PATCH', path: '/api/databases/none', origin: app, contentType: json, body: '{"title":"x"}' });
   assert.equal(missing.status, 404);
   const wrongMethod = await callApi(store, { method: 'DELETE', path: `/api/databases/${id}`, origin: app, contentType: json, body: '{}' });

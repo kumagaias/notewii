@@ -46,5 +46,14 @@ export function createPageTree({ run, inTransaction }) {
     });
   }
 
-  return { layout, movePage };
+  /** Favorites are for the person's own sidebar and home; the agent never sees them. */
+  function setFavorite({ id, favorite }) {
+    const pageId = text(id, 'id');
+    if (typeof favorite !== 'boolean') throw new TypeError('favorite must be true or false');
+    const row = run('MATCH (page {id: $id}) WHERE page:Note OR page:Database SET page.favorite = $favorite RETURN page.id AS id', { id: pageId, favorite })[0];
+    if (!row) throw Object.assign(new Error('The page is unavailable.'), { status: 404 });
+    return { id: pageId, favorite };
+  }
+
+  return { layout, movePage, setFavorite };
 }

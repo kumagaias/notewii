@@ -1,6 +1,6 @@
 {
   "name": "notewii",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "A local notebook where coding agents propose cited changes from a Relate graph, and a person approves them.",
   "license": "Apache-2.0",
   "type": "module",
@@ -35,7 +35,7 @@
     "dev:servers": "concurrently -k -s first \"node server/index.mjs\" \"vite --host 127.0.0.1\"",
     "build": "vite build",
     "preview": "concurrently -k -s first \"node server/index.mjs\" \"vite preview --host 127.0.0.1\"",
-    "test": "node --test",
+    "test": "node --test test/*.test.mjs",
     "start": "node bin/notewii-local.mjs",
     "prepare": "vite build",
     "prepublishOnly": "node scripts/prepublish-check.mjs"

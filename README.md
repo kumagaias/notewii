@@ -76,7 +76,7 @@ Demo mode opens a fresh copy of the fictional graph from `data/notewii.rl` in a 
 
 ## Let Notewii start your agent
 
-**Provider, model and keys:** the notebook, graph, search and sample proposal work without a model or a key. The agent chat uses the Codex CLI (OpenAI) or Claude Code (Anthropic) installed on your machine. Sign in or set your API key in that CLI, not in Notewii, which has no key field. Notewii does not choose a model: Claude Code uses its configured default, and Codex uses its built-in default because its user configuration is ignored.
+**Provider, model and keys:** the notebook, graph, search and sample proposal work without a model or a key. The agent chat uses the Codex CLI (OpenAI) or Claude Code (Anthropic) installed on your machine. Sign in or set your API key in that CLI, not in Notewii, which has no key field. Pick a model in the agent panel or in Settings. With **Default model**, Claude Code uses its configured default, and Codex uses its built-in default because its user configuration is ignored.
 
 On first launch, Notewii asks whether it may start a local coding agent. Choose **Codex** or **Claude Code** (whichever is installed on your `PATH`), or **Not now**. You can change this later in **Settings** (bottom left). Type a message about the open note in the agent panel and send it: the message becomes a task for that note and Notewii starts the agent on this device for that task. A question gets an answer in the panel. A request to change the note becomes an edit that is applied automatically and recorded; turn off **Apply the agent's changes automatically** in Settings to review each one in **Needs your approval** first. Messages sent while the agent works wait under **Queue** and run next.
 

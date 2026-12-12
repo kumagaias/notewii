@@ -3,6 +3,7 @@ import { accessSync, chmodSync, constants, mkdtempSync, readFileSync, renameSync
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createModelList, isModelId } from './agent-models.mjs';
 
 export const AGENTS = {
   codex: { label: 'Codex', executable: 'codex' },
@@ -50,8 +51,9 @@ function defaultIsExecutable(path) {
   }
 }
 
-/** The fixed argument list for one agent run. Nothing from the browser reaches these arguments. */
-export function buildAgentCommand(agent, { executable, nodePath, mcpScript, apiUrl, workDir, taskId = null, autoApply = false }) {
+/** The fixed argument list for one agent run. The only choice from the browser is a model from the known list. */
+export function buildAgentCommand(agent, { executable, nodePath, mcpScript, apiUrl, workDir, taskId = null, autoApply = false, model = null }) {
+  if (model !== null && !isModelId(model)) throw new TypeError('Unknown model.');
   const prompt = runPrompt(taskId, { autoApply });
   const mcp = { command: nodePath, args: [mcpScript], env: { NOTEWII_API_URL: apiUrl } };
   if (agent === 'claude') {
@@ -65,6 +67,7 @@ export function buildAgentCommand(agent, { executable, nodePath, mcpScript, apiU
         '--allowedTools', MCP_TOOLS.map((tool) => `mcp__notewii__${tool}`).join(','),
         '--permission-mode', 'dontAsk',
         '--no-session-persistence',
+        ...(model ? ['--model', model] : []),
       ],
     };
   }
@@ -83,6 +86,7 @@ export function buildAgentCommand(agent, { executable, nodePath, mcpScript, apiU
         '--skip-git-repo-check',
         '--ephemeral',
         '--color', 'never',
+        ...(model ? ['--model', model] : []),
         '-C', workDir,
         '-c', `mcp_servers.notewii.command=${JSON.stringify(mcp.command)}`,
         '-c', `mcp_servers.notewii.args=[${JSON.stringify(mcpScript)}]`,
@@ -98,9 +102,10 @@ export function buildAgentCommand(agent, { executable, nodePath, mcpScript, apiU
 function readSettings(settingsPath) {
   try {
     const value = JSON.parse(readFileSync(settingsPath, 'utf8'));
-    return { agent: settingValues.has(value?.agent) ? value.agent : null, autoApply: value?.autoApply !== false };
+    const models = Object.fromEntries(Object.keys(AGENTS).map((id) => [id, isModelId(value?.models?.[id]) ? value.models[id] : null]));
+    return { agent: settingValues.has(value?.agent) ? value.agent : null, autoApply: value?.autoApply !== false, models };
   } catch {
-    return { agent: null, autoApply: true };
+    return { agent: null, autoApply: true, models: { codex: null, claude: null } };
   }
 }
 
@@ -137,6 +142,7 @@ export function createAgentRunner({
   mcpScript = defaultMcpScript,
   spawnImpl = spawn,
   locate = (name) => findExecutable(name, { pathEnv: env.PATH ?? '' }),
+  listModels = createModelList({ env }),
   timeoutMs = 10 * 60_000,
   killGraceMs = 5000,
   onFinish = () => {},
@@ -151,15 +157,31 @@ export function createAgentRunner({
     return Object.fromEntries(Object.entries(AGENTS).map(([id, agent]) => [id, supported && Boolean(locate(agent.executable))]));
   }
 
+  /** The chosen model, or null (the CLI's default) when none is chosen or it is no longer offered. */
+  function modelFor(agent, models = listModels()) {
+    const chosen = readSettings(settingsPath).models[agent];
+    return models[agent].some((model) => model.id === chosen) ? chosen : null;
+  }
+
   function status() {
     const { state, agent, startedAt, finishedAt, exitCode, output, log } = run;
     const settings = readSettings(settingsPath);
-    return { supported, setting: settings.agent, autoApply: settings.autoApply, available: available(), run: { state, agent, startedAt, finishedAt, exitCode, output, log } };
+    const models = listModels();
+    return { supported, setting: settings.agent, autoApply: settings.autoApply, available: available(),
+      models, model: Object.fromEntries(Object.keys(AGENTS).map((id) => [id, modelFor(id, models)])), run: { state, agent, startedAt, finishedAt, exitCode, output, log } };
   }
 
   function setAgent(agent) {
     if (!settingValues.has(agent)) throw new TypeError('agent must be codex, claude or off.');
     writeSettings(settingsPath, { agent });
+    return status();
+  }
+
+  /** null goes back to the CLI's own default. */
+  function setModel(agent, model) {
+    if (!Object.hasOwn(AGENTS, agent)) throw new TypeError('agent must be codex or claude.');
+    if (model !== null && !listModels()[agent].some((item) => item.id === model)) throw new TypeError('Choose a model from the list.');
+    writeSettings(settingsPath, { models: { ...readSettings(settingsPath).models, [agent]: model } });
     return status();
   }
 
@@ -196,7 +218,7 @@ export function createAgentRunner({
     if (!hasQueuedTask(taskId)) throw conflict('Add a task to the local queue first.');
 
     const workDir = mkdtempSync(join(tmpdir(), 'notewii-agent-'));
-    const { command, args } = buildAgentCommand(agent, { executable, nodePath, mcpScript, apiUrl, workDir, taskId, autoApply: readSettings(settingsPath).autoApply });
+    const { command, args } = buildAgentCommand(agent, { executable, nodePath, mcpScript, apiUrl, workDir, taskId, autoApply: readSettings(settingsPath).autoApply, model: modelFor(agent) });
     const childEnv = { ...env, NO_COLOR: '1' };
     delete childEnv.CLAUDECODE;
     run = { state: 'running', agent, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, output: '', log: '' };
@@ -239,5 +261,5 @@ export function createAgentRunner({
     if (run.state === 'running') terminate(child, 'SIGTERM');
   }
 
-  return { status, setAgent, setAutoApply, start, stop, shutdown };
+  return { status, setAgent, setModel, setAutoApply, start, stop, shutdown };
 }
